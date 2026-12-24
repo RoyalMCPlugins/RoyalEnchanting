@@ -45,6 +45,7 @@ public final class Settings {
     private final String skillPlaceholder;
     private final boolean blockVanillaTable;
     private final boolean showDescriptions;
+    private final boolean booksEnabled;
     private final SkillReward skillReward;
     private final JobReward jobReward;
     private final List<String> commands;
@@ -79,6 +80,7 @@ public final class Settings {
         this.skillPlaceholder = config.getString("skill.placeholder", "%ecoskills_enchanting%");
         this.blockVanillaTable = config.getBoolean("block-vanilla-table", true);
         this.showDescriptions = config.getBoolean("gui.show-descriptions", true);
+        this.booksEnabled = config.getBoolean("books.enabled", false);
         this.skillReward = new SkillReward(
                 config.getBoolean("rewards.skill-xp.enabled", true),
                 config.getString("rewards.skill-xp.skill", "enchanting"),
@@ -187,6 +189,11 @@ public final class Settings {
 
     public boolean showDescriptions() {
         return showDescriptions;
+    }
+
+    /** Whether a plain book can be enchanted into an enchanted book at the table. */
+    public boolean booksEnabled() {
+        return booksEnabled;
     }
 
     private static com.mystipixel.royalenchanting.logic.Refund refund(FileConfiguration config, String path,

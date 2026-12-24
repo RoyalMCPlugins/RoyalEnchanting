@@ -80,6 +80,11 @@ click-protection:
   # the cooldown and within this many milliseconds. 0 removes on the first click.
   confirm-remove-ms: 5000
 
+# Plain books at the table. On: a book can take any enchant in enchants.yml, with the same requirements,
+# costs and rewards as an item, and comes out as an enchanted book for the anvil. Off: books are refused.
+books:
+  enabled: false
+
 gui:
   # Show each EcoEnchants enchant's description in the menu.
   show-descriptions: true

@@ -1,6 +1,9 @@
 package com.mystipixel.royalenchanting.gui;
 
 import com.mystipixel.royalenchanting.RoyalEnchantingPlugin;
+import com.mystipixel.royalenchanting.api.RoyalEnchantApplyEvent;
+import com.mystipixel.royalenchanting.api.RoyalEnchantEvent;
+import com.mystipixel.royalenchanting.api.RoyalEnchantRemoveEvent;
 import com.mystipixel.royalenchanting.config.Settings;
 import com.mystipixel.royalenchanting.config.TableEntry;
 import com.mystipixel.royalenchanting.logic.ClickGuard;
@@ -213,7 +216,7 @@ public final class MenuService {
                 refused(player);
                 return;
             }
-            if (TableService.isBook(cursor)) {
+            if (TableService.refuses(settings(), cursor)) {
                 messages().send(player, "books-not-allowed");
                 fail(player);
                 return;
@@ -252,7 +255,7 @@ public final class MenuService {
             fail(player);
             return;
         }
-        if (TableService.isBook(item)) {
+        if (TableService.refuses(settings(), item)) {
             messages().send(player, "books-not-allowed");
             fail(player);
             return;
@@ -340,6 +343,24 @@ public final class MenuService {
                 TableService.rewardedLevel(changed, entry.key()));
         if (pays) {
             TableService.markRewarded(changed, entry.key(), level);
+        }
+
+        ItemStack before = menu.input();
+        RoyalEnchantEvent event = apply
+                ? new RoyalEnchantApplyEvent(player, before, changed, enchantment, entry.id(), level,
+                        result.xpCost(), result.lapisCost(), pays)
+                : new RoyalEnchantRemoveEvent(player, before, changed, enchantment, entry.id(), level,
+                        result.xpCost(), result.lapisCost(), pays);
+        Bukkit.getPluginManager().callEvent(event);
+        // A listener may have closed the menu (which handed the item back) or changed what is in it:
+        // charging now would bill for an item that is no longer here.
+        if (open.get(player.getUniqueId()) != menu || menu.input() != before) {
+            return;
+        }
+        if (event.isCancelled()) {
+            fail(player);
+            render(player, menu);
+            return;
         }
 
         player.giveExpLevels(-result.xpCost());

@@ -18,6 +18,7 @@ import org.bukkit.enchantments.Enchantment;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.PlayerInventory;
+import org.bukkit.inventory.meta.EnchantmentStorageMeta;
 import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.persistence.PersistentDataContainer;
 import org.bukkit.persistence.PersistentDataType;
@@ -73,19 +74,26 @@ public final class TableService {
                 || type == Material.WRITTEN_BOOK || type == Material.KNOWLEDGE_BOOK;
     }
 
+    /** Whether the table turns away this item: every kind of book, unless plain books are switched on. */
+    public static boolean refuses(Settings settings, ItemStack item) {
+        return isBook(item) && !(settings.booksEnabled() && item.getType() == Material.BOOK);
+    }
+
     /** Every table enchant that can go on this kind of item, in config order. */
     public List<Option> options(Settings settings, ItemStack item) {
         List<Option> out = new ArrayList<>();
-        if (item == null || item.getType().isAir() || isBook(item)) {
+        if (item == null || item.getType().isAir() || refuses(settings, item)) {
             return out;
         }
+        // a plain book takes any enchant, as the vanilla table's books do
+        boolean book = item.getType() == Material.BOOK;
         ItemStack bare = stripped(item);
         for (TableEntry entry : settings.entries().values()) {
             if (Settings.ALWAYS_BLOCKED.contains(entry.key())) {
                 continue;
             }
             Enchantment enchantment = resolve(entry);
-            if (enchantment == null || !enchantment.canEnchantItem(bare)) {
+            if (enchantment == null || (!book && !enchantment.canEnchantItem(bare))) {
                 continue;
             }
             int tableMax = settings.costs().tableMax(enchantment.getMaxLevel(), entry.maxLevel());
@@ -149,6 +157,9 @@ public final class TableService {
      * enchant still can't go on (an EcoEnchants type limit, required enchant or enchant-count limit).
      */
     public static ItemStack applied(ItemStack item, Enchantment enchantment, int level) {
+        if (item.getType() == Material.BOOK) {
+            return enchantedBook(item, enchantment, level);
+        }
         ItemStack result = item.clone();
         for (Enchantment conflict : conflicts(item, enchantment).keySet()) {
             result.removeEnchantment(conflict);
@@ -158,6 +169,18 @@ public final class TableService {
             return null;
         }
         result.addUnsafeEnchantment(enchantment, level);
+        return result;
+    }
+
+    // one plain book becomes an enchanted book holding the enchant, ready for an anvil
+    private static ItemStack enchantedBook(ItemStack book, Enchantment enchantment, int level) {
+        ItemStack result = book.withType(Material.ENCHANTED_BOOK);
+        result.setAmount(1);
+        if (!(result.getItemMeta() instanceof EnchantmentStorageMeta meta)) {
+            return null;
+        }
+        meta.addStoredEnchant(enchantment, level, true);
+        result.setItemMeta(meta);
         return result;
     }
 
