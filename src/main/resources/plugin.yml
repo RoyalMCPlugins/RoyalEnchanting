@@ -17,12 +17,12 @@ softdepend:
 commands:
   royalenchanting:
     description: RoyalEnchanting admin tools.
-    usage: /royalenchanting reload
+    usage: /royalenchanting <reload | import | open>
     aliases: [renchanting]
 permissions:
   royalenchanting.use:
     description: Use enchanting tables (the RoyalEnchanting menu).
     default: true
   royalenchanting.admin:
-    description: Reload RoyalEnchanting.
+    description: Reload RoyalEnchanting, import enchants and open the menu for a player.
     default: op

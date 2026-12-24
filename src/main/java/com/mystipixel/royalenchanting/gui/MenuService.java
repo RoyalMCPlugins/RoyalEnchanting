@@ -1,6 +1,9 @@
 package com.mystipixel.royalenchanting.gui;
 
 import com.mystipixel.royalenchanting.RoyalEnchantingPlugin;
+import com.mystipixel.royalenchanting.api.RoyalEnchantApplyEvent;
+import com.mystipixel.royalenchanting.api.RoyalEnchantEvent;
+import com.mystipixel.royalenchanting.api.RoyalEnchantRemoveEvent;
 import com.mystipixel.royalenchanting.config.Settings;
 import com.mystipixel.royalenchanting.config.TableEntry;
 import com.mystipixel.royalenchanting.logic.ClickGuard;
@@ -76,18 +79,30 @@ public final class MenuService {
         return Optional.ofNullable(open.get(player.getUniqueId()));
     }
 
+    /** The menu at an enchanting table. */
     public void open(Player player, Block tableBlock) {
+        open(player, tableBlock, 0);
+    }
+
+    /** The menu without a table (an NPC, a hub menu), with a fixed Bookshelf Power. */
+    public void openAnywhere(Player player, int power) {
+        open(player, null, power);
+    }
+
+    private void open(Player player, Block tableBlock, int fixedPower) {
         EnchantMenu previous = open.get(player.getUniqueId());
         if (previous != null) {
             finish(player, previous);
         }
-        EnchantMenu menu = new EnchantMenu(player.getUniqueId(), tableBlock,
+        EnchantMenu menu = new EnchantMenu(player.getUniqueId(), tableBlock, fixedPower,
                 sortChoice.getOrDefault(player.getUniqueId(), SortMode.DEFAULT));
         Inventory inventory = Bukkit.createInventory(menu, SIZE, Text.chat(messages().get("gui.title")));
         menu.attach(inventory);
         render(player, menu);
         open.put(player.getUniqueId(), menu);
-        player.openInventory(inventory);
+        if (player.openInventory(inventory) == null) {
+            open.remove(player.getUniqueId(), menu); // another plugin refused it
+        }
     }
 
     /** Gives the item back (at the player's feet when full or dead). Safe to call more than once. */
@@ -137,6 +152,8 @@ public final class MenuService {
         for (EnchantMenu menu : openMenus()) {
             Player player = Bukkit.getPlayer(menu.owner());
             if (player != null) {
+                menu.descriptions.clear();
+                guard.disarm(menu.owner()); // the second click would pay a price not shown at the first
                 if (menu.selected() != null && !settings().entries().containsKey(menu.selected())) {
                     menu.showList();
                 }
@@ -150,9 +167,13 @@ public final class MenuService {
         guard.forget(player);
     }
 
-    void clickTop(Player player, EnchantMenu menu, int slot, boolean shift) {
+    /**
+     * A click in the menu. {@code mayInsert} is false when another plugin refused the click: the cursor's
+     * item then stays out of the table, while the buttons and taking the item out still work.
+     */
+    void clickTop(Player player, EnchantMenu menu, int slot, boolean shift, boolean mayInsert) {
         if (slot == INPUT) {
-            clickInput(player, menu, shift);
+            clickInput(player, menu, shift, mayInsert);
             return;
         }
         if (slot == CLOSE) {
@@ -192,7 +213,7 @@ public final class MenuService {
         }
     }
 
-    private void clickInput(Player player, EnchantMenu menu, boolean shift) {
+    private void clickInput(Player player, EnchantMenu menu, boolean shift, boolean mayInsert) {
         ItemStack cursor = player.getItemOnCursor();
         boolean cursorEmpty = cursor.getType().isAir();
         if (menu.hasInput()) {
@@ -205,9 +226,11 @@ public final class MenuService {
                 return;
             }
         } else if (!cursorEmpty) {
-            if (TableService.isBook(cursor)) {
-                messages().send(player, "books-not-allowed");
-                fail(player);
+            if (!mayInsert) {
+                refused(player);
+                return;
+            }
+            if (refusesBook(player, cursor)) {
                 return;
             }
             ItemStack one = cursor.clone();
@@ -229,6 +252,26 @@ public final class MenuService {
         resync(player);
     }
 
+    // says why when it does
+    private boolean refusesBook(Player player, ItemStack item) {
+        if (!TableService.isBook(item)) {
+            return false;
+        }
+        boolean enabled = settings().booksEnabled();
+        if (enabled && TableService.isPlainBook(item)) {
+            return false;
+        }
+        messages().send(player, enabled ? "books-plain-only" : "books-not-allowed");
+        fail(player);
+        return true;
+    }
+
+    /** A move into the table that another plugin refused: nothing moves, the client is put right. */
+    void refused(Player player) {
+        fail(player);
+        resync(player);
+    }
+
     void insertFromInventory(Player player, EnchantMenu menu, Inventory from, int slot) {
         ItemStack item = from.getItem(slot);
         if (item == null || item.getType().isAir()) {
@@ -238,9 +281,7 @@ public final class MenuService {
             fail(player);
             return;
         }
-        if (TableService.isBook(item)) {
-            messages().send(player, "books-not-allowed");
-            fail(player);
+        if (refusesBook(player, item)) {
             return;
         }
         ItemStack one = item.clone();
@@ -288,10 +329,10 @@ public final class MenuService {
             render(player, menu);
             return;
         }
-        int power = TableService.bookshelfPower(menu.table(), settings.maxPower());
+        int power = power(menu, settings);
         LevelCheck.State state = table().state(player, settings, power);
         LevelCheck.Result result = LevelCheck.evaluate(level, option.currentLevel(), option.tableMax(),
-                settings.costs(), entry.requirement(), state);
+                entry.costs(), entry.requirement(), state, TableService.blocks(menu.input(), option));
         if (!result.allowed()) {
             sendProblem(player, entry, result);
             fail(player);
@@ -306,7 +347,7 @@ public final class MenuService {
                 settings.confirmRemoveMs())) {
             // removing costs the level's price: arm it, and wait for a deliberate second click
             messages().send(player, "confirm-remove", "enchant", shown, "xp", Integer.toString(result.xpCost()),
-                    "lapis", Integer.toString(result.lapisCost()));
+                    "lapis", Integer.toString(result.lapisCost()), "lapis_cost", lapisCost(result.lapisCost()));
             click(player);
             render(player, menu);
             return;
@@ -328,17 +369,43 @@ public final class MenuService {
             TableService.markRewarded(changed, entry.key(), level);
         }
 
+        ItemStack before = menu.input();
+        RoyalEnchantEvent event = apply
+                ? new RoyalEnchantApplyEvent(player, before, changed, enchantment, entry.id(), level,
+                        result.xpCost(), result.lapisCost(), pays)
+                : new RoyalEnchantRemoveEvent(player, before, changed, enchantment, entry.id(), level,
+                        result.xpCost(), result.lapisCost(), pays);
+        Bukkit.getPluginManager().callEvent(event);
+        // A listener may have closed the menu (which handed the item back) or changed what is in it:
+        // charging now would bill for an item that is no longer here.
+        if (open.get(player.getUniqueId()) != menu || menu.input() != before) {
+            return;
+        }
+        boolean stillPays = player.getLevel() >= result.xpCost()
+                && TableService.lapis(player) >= result.lapisCost();
+        if (event.isCancelled() || !stillPays) {
+            fail(player);
+            render(player, menu);
+            return;
+        }
+
         player.giveExpLevels(-result.xpCost());
         TableService.takeLapis(player, result.lapisCost());
         menu.setInput(changed);
         refund(player, settings, state.skillLevel(), result.xpCost(), result.lapisCost());
 
         messages().send(player, apply ? "applied" : "removed", "enchant", shown,
-                "xp", Integer.toString(result.xpCost()), "lapis", Integer.toString(result.lapisCost()));
+                "xp", Integer.toString(result.xpCost()), "lapis", Integer.toString(result.lapisCost()),
+                "lapis_cost", lapisCost(result.lapisCost()));
         sound(player, settings.sounds().success());
         plugin.rewards().reward(player, settings, new RewardService.Enchanting(apply ? "apply" : "remove",
                 entry.id(), entry.name(), level, result.xpCost(), result.lapisCost()), pays);
         render(player, menu);
+    }
+
+    // " and 3 Lapis Lazuli", or nothing when the level costs no lapis (the shipped config charges none)
+    private String lapisCost(int lapis) {
+        return lapis > 0 ? messages().get("lapis-cost", "lapis", Integer.toString(lapis)) : "";
     }
 
     // Reimbursement and Overcompensation perks: a chance, by Enchanting level, to get the cost back
@@ -361,9 +428,13 @@ public final class MenuService {
 
     private void sendProblem(Player player, TableEntry entry, LevelCheck.Result result) {
         var problems = result.problems();
-        var cost = plugin.settings().costs();
+        var cost = entry.costs();
         if (problems.contains(LevelCheck.Problem.ABOVE_TABLE_MAX)) {
             messages().send(player, "fail-above-max");
+        } else if (problems.contains(LevelCheck.Problem.CONFLICT_ABOVE_MAX)) {
+            messages().send(player, "fail-conflict-above-max");
+        } else if (problems.contains(LevelCheck.Problem.INCOMPATIBLE)) {
+            messages().send(player, "fail-incompatible");
         } else if (problems.contains(LevelCheck.Problem.HIGHER_LEVEL)) {
             messages().send(player, "fail-higher-level");
         } else if (problems.contains(LevelCheck.Problem.SKILL)) {
@@ -387,8 +458,13 @@ public final class MenuService {
         return null;
     }
 
+    private static int power(EnchantMenu menu, Settings settings) {
+        return menu.table() == null ? Math.min(menu.fixedPower(), settings.maxPower())
+                : TableService.bookshelfPower(menu.table(), settings.maxPower());
+    }
+
     void render(Player player, EnchantMenu menu) {
-        if (menu.table().getType() != Material.ENCHANTING_TABLE) {
+        if (menu.table() != null && menu.table().getType() != Material.ENCHANTING_TABLE) {
             // The table was broken under an open menu: end it (the close hands the item back).
             Bukkit.getScheduler().runTask(plugin, () -> player.closeInventory());
             return;
@@ -404,7 +480,7 @@ public final class MenuService {
         menu.hasNextPage = false;
         contents[INPUT] = menu.hasInput() ? menu.input().clone() : null;
 
-        int power = TableService.bookshelfPower(menu.table(), settings.maxPower());
+        int power = power(menu, settings);
         LevelCheck.State state = table().state(player, settings, power);
         contents[BOOKSHELF] = button(Material.BOOKSHELF, "gui.bookshelf",
                 "power", Integer.toString(power), "max", Integer.toString(settings.maxPower()),
@@ -440,7 +516,10 @@ public final class MenuService {
             return;
         }
         if (options.isEmpty()) {
-            contents[EMPTY_NOTICE] = button(Material.GRAY_DYE, "gui.no-enchants");
+            // an enchanted book in the slot is always one this menu just made: books go in plain
+            boolean madeBook = menu.input().getType() == Material.ENCHANTED_BOOK;
+            contents[EMPTY_NOTICE] = madeBook ? button(Material.LIME_DYE, "gui.book-done")
+                    : button(Material.GRAY_DYE, "gui.no-enchants");
             return;
         }
         List<TableService.Option> sorted = menu.sort().sort(options, o -> o.entry().name(), o -> o.currentLevel() > 0);
@@ -451,7 +530,7 @@ public final class MenuService {
         int from = menu.page() * GRID.length;
         for (int i = 0; i < GRID.length && from + i < sorted.size(); i++) {
             TableService.Option option = sorted.get(from + i);
-            contents[GRID[i]] = enchantIcon(player, menu.input(), option, state, false);
+            contents[GRID[i]] = enchantIcon(player, menu, option, state, false);
             menu.entrySlots.put(GRID[i], option.entry().id());
         }
         if (menu.page() > 0) {
@@ -466,18 +545,19 @@ public final class MenuService {
     private void drawLevels(Player player, EnchantMenu menu, ItemStack[] contents, TableService.Option option,
                             LevelCheck.State state) {
         Settings settings = settings();
-        contents[HEADER] = enchantIcon(player, menu.input(), option, state, true);
+        contents[HEADER] = enchantIcon(player, menu, option, state, true);
         contents[PREVIOUS] = button(Material.ARROW, "gui.back");
         int[] slots = levelSlots(option.tableMax());
         Map<Enchantment, Integer> replaces = TableService.conflicts(menu.input(), option.enchantment());
+        LevelCheck.Blocks blocks = TableService.blocks(menu.input(), option);
         for (int i = 0; i < slots.length; i++) {
             int level = i + 1;
             LevelCheck.Result result = LevelCheck.evaluate(level, option.currentLevel(), option.tableMax(),
-                    settings.costs(), option.entry().requirement(), state);
+                    option.entry().costs(), option.entry().requirement(), state, blocks);
             boolean armed = result.allowed() && result.action() == LevelCheck.Action.REMOVE
                     && guard.isArmed(player.getUniqueId(), ClickGuard.target(option.entry().id(), level),
                     settings.confirmRemoveMs());
-            contents[slots[i]] = levelIcon(player, option, result, state, replaces, armed);
+            contents[slots[i]] = levelIcon(player, menu, option, result, state, replaces, armed);
             menu.levelSlots.put(slots[i], level);
         }
     }
@@ -497,13 +577,14 @@ public final class MenuService {
         return out;
     }
 
-    private ItemStack enchantIcon(Player player, ItemStack input, TableService.Option option, LevelCheck.State state,
+    private ItemStack enchantIcon(Player player, EnchantMenu menu, TableService.Option option, LevelCheck.State state,
                                   boolean header) {
         MessageManager m = messages();
+        ItemStack input = menu.input();
         TableEntry entry = option.entry();
         boolean unlocked = LevelCheck.unlocked(entry.requirement(), state);
         String name = m.get(unlocked ? "gui.enchant.name" : "gui.enchant.name-locked", "enchant", entry.name());
-        List<String> lore = new ArrayList<>(description(player, option,
+        List<String> lore = new ArrayList<>(description(player, menu, option,
                 Math.max(1, Math.min(option.currentLevel(), option.tableMax()))));
         if (!lore.isEmpty()) {
             lore.add("");
@@ -514,21 +595,22 @@ public final class MenuService {
             lore.add(m.get("gui.enchant.current-none"));
         }
         lore.add(m.get("gui.enchant.max-level", "max", Roman.of(option.tableMax())));
-        for (Map.Entry<Enchantment, Integer> conflict : TableService.conflicts(input, option.enchantment()).entrySet()) {
-            lore.add(m.get("gui.enchant.replaces", "enchant", enchantName(conflict.getKey()),
-                    "level", Roman.of(conflict.getValue())));
-        }
+        conflictLines(lore, TableService.conflicts(input, option.enchantment()));
         addRequirements(lore, entry, state);
         if (!header) {
             lore.add("");
-            lore.add(m.get(unlocked ? "gui.enchant.click" : "gui.enchant.click-locked"));
+            // nothing to do here: no level can be applied and there's nothing on the item to remove
+            LevelCheck.Blocks blocks = TableService.blocks(input, option);
+            boolean blocked = option.currentLevel() == 0 && (blocks.conflictAboveMax() || blocks.incompatible());
+            lore.add(m.get(!unlocked ? "gui.enchant.click-locked"
+                    : blocked ? "gui.enchant.click-blocked" : "gui.enchant.click"));
         }
         ItemStack icon = icon(unlocked ? Material.ENCHANTED_BOOK : Material.BOOK, name, lore);
         glint(icon, option.currentLevel() > 0);
         return icon;
     }
 
-    private ItemStack levelIcon(Player player, TableService.Option option, LevelCheck.Result result,
+    private ItemStack levelIcon(Player player, EnchantMenu menu, TableService.Option option, LevelCheck.Result result,
                                 LevelCheck.State state, Map<Enchantment, Integer> replaces, boolean armed) {
         MessageManager m = messages();
         TableEntry entry = option.entry();
@@ -536,17 +618,21 @@ public final class MenuService {
         String nameKey = result.allowed() ? (result.action() == LevelCheck.Action.REMOVE
                 ? "gui.level.name-remove" : "gui.level.name") : "gui.level.name-unavailable";
         String name = m.get(nameKey, "enchant", entry.name(), "level", numeral);
-        List<String> lore = new ArrayList<>(description(player, option, result.level()));
+        List<String> lore = new ArrayList<>(description(player, menu, option, result.level()));
         if (!lore.isEmpty()) {
             lore.add("");
         }
         lore.addAll(m.list("gui.level.cost", "xp", Integer.toString(result.xpCost()),
                 "lapis", Integer.toString(result.lapisCost())));
-        if (result.action() == LevelCheck.Action.APPLY) {
-            for (Map.Entry<Enchantment, Integer> conflict : replaces.entrySet()) {
-                lore.add(m.get("gui.enchant.replaces", "enchant", enchantName(conflict.getKey()),
-                        "level", Roman.of(conflict.getValue())));
+        // a server list that names %lapis% itself already shows it
+        if (result.lapisCost() > 0 && !m.listUses("gui.level.cost", "lapis")) {
+            String lapisLine = m.get("gui.level.cost-lapis", "lapis", Integer.toString(result.lapisCost()));
+            if (!lapisLine.isBlank()) {
+                lore.add(lapisLine);
             }
+        }
+        if (result.action() == LevelCheck.Action.APPLY) {
+            conflictLines(lore, replaces);
         }
         addRequirements(lore, entry, state);
         lore.add("");
@@ -556,6 +642,16 @@ public final class MenuService {
         return icon;
     }
 
+    // "Replaces Smite III", or "Blocked by Smite VII" when that one is above the table's max and stays put
+    private void conflictLines(List<String> lore, Map<Enchantment, Integer> conflicts) {
+        Map<Enchantment, Integer> aboveMax = TableService.conflictsAboveMax(conflicts);
+        for (Map.Entry<Enchantment, Integer> conflict : conflicts.entrySet()) {
+            String key = aboveMax.containsKey(conflict.getKey()) ? "gui.enchant.blocked-by" : "gui.enchant.replaces";
+            lore.add(messages().get(key, "enchant", enchantName(conflict.getKey()),
+                    "level", Roman.of(conflict.getValue())));
+        }
+    }
+
     private static String statusKey(LevelCheck.Result result) {
         var problems = result.problems();
         if (problems.contains(LevelCheck.Problem.ABOVE_TABLE_MAX)) {
@@ -563,6 +659,12 @@ public final class MenuService {
         }
         if (problems.contains(LevelCheck.Problem.HIGHER_LEVEL)) {
             return "gui.level.status-higher-level";
+        }
+        if (problems.contains(LevelCheck.Problem.CONFLICT_ABOVE_MAX)) {
+            return "gui.level.status-conflict-above-max";
+        }
+        if (problems.contains(LevelCheck.Problem.INCOMPATIBLE)) {
+            return "gui.level.status-incompatible";
         }
         if (problems.contains(LevelCheck.Problem.SKILL) || problems.contains(LevelCheck.Problem.BOOKSHELF_POWER)) {
             return "gui.level.status-locked";
@@ -595,7 +697,13 @@ public final class MenuService {
         }
     }
 
-    private List<String> description(Player player, TableService.Option option, int level) {
+    // read once per open menu: every redraw shows up to fifteen of them, each a reflective call
+    private List<String> description(Player player, EnchantMenu menu, TableService.Option option, int level) {
+        return menu.descriptions.computeIfAbsent(option.entry().id() + "#" + level,
+                key -> readDescription(player, option, level));
+    }
+
+    private List<String> readDescription(Player player, TableService.Option option, int level) {
         if (!settings().showDescriptions()) {
             return List.of();
         }

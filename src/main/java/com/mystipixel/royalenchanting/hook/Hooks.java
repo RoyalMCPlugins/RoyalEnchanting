@@ -1,12 +1,12 @@
 package com.mystipixel.royalenchanting.hook;
 
+import com.mystipixel.royalcommon.hooks.EconGuardReporter;
+import com.mystipixel.royalcommon.hooks.VaultEconomy;
 import me.clip.placeholderapi.PlaceholderAPI;
-import net.milkbowl.vault.economy.Economy;
-import net.milkbowl.vault.economy.EconomyResponse;
 import org.bukkit.Bukkit;
 import org.bukkit.OfflinePlayer;
 import org.bukkit.entity.Player;
-import org.bukkit.plugin.RegisteredServiceProvider;
+import org.bukkit.plugin.Plugin;
 
 import java.util.logging.Logger;
 
@@ -19,26 +19,24 @@ public final class Hooks {
     private final Logger log;
     private EcoSkillsHook skills;
     private EcoJobsHook jobs;
-    private EconGuardHook econGuard;
     private boolean papi;
-    private boolean vault;
+    private final VaultEconomy economy;
+    private final EconGuardReporter econGuard;
 
-    public Hooks(Logger log) {
-        this.log = log;
+    public Hooks(Plugin plugin) {
+        this.log = plugin.getLogger();
+        this.economy = new VaultEconomy(plugin);
+        this.econGuard = new EconGuardReporter(log);
     }
 
     public void detect() {
         this.skills = EcoSkillsHook.create(log);
         this.jobs = EcoJobsHook.create(log);
-        this.econGuard = EconGuardHook.create(log);
         this.papi = Bukkit.getPluginManager().isPluginEnabled("PlaceholderAPI");
-        this.vault = Bukkit.getPluginManager().isPluginEnabled("Vault");
-        if (vault) {
-            announce(Bukkit.getServicesManager().getRegistration(Economy.class));
-        }
+        economy.isReady(); // names the economy in the log when there already is one
         log.info("Hooks: EcoSkills " + state(skills != null) + ", EcoJobs " + state(jobs != null)
-                + ", PlaceholderAPI " + state(papi) + ", Vault " + state(vault)
-                + ", EconGuard " + state(econGuard != null)
+                + ", PlaceholderAPI " + state(papi) + ", Vault " + state(Bukkit.getPluginManager().isPluginEnabled("Vault"))
+                + ", EconGuard " + state(econGuard.isPresent())
                 + ", EcoEnchants " + state(Bukkit.getPluginManager().isPluginEnabled("EcoEnchants")));
     }
 
@@ -54,8 +52,10 @@ public final class Hooks {
         return jobs;
     }
 
-    public EconGuardHook econGuard() {
-        return econGuard;
+    /** Tells EconGuard about enchanter job money. Does nothing when EconGuard is missing. */
+    public void reportJobPay(Player player, double amount) {
+        econGuard.record(player.getUniqueId(), player.getName(), "other", "enchanting_job", amount, true,
+                Double.NaN, null, null, null, null);
     }
 
     public boolean hasPlaceholderApi() {
@@ -76,26 +76,6 @@ public final class Hooks {
 
     /** Pays through Vault. False when there is no economy or it refused. */
     public boolean deposit(OfflinePlayer player, double amount) {
-        if (!vault) {
-            return false;
-        }
-        RegisteredServiceProvider<Economy> rsp = Bukkit.getServicesManager().getRegistration(Economy.class);
-        announce(rsp);
-        if (rsp == null) {
-            return false;
-        }
-        EconomyResponse response = rsp.getProvider().depositPlayer(player, amount);
-        return response != null && response.transactionSuccess();
-    }
-
-    // the economy last named in the log, so a provider is announced once and again only when it changes
-    private Economy announced;
-
-    private void announce(RegisteredServiceProvider<Economy> rsp) {
-        Economy found = rsp == null ? null : rsp.getProvider();
-        if (found != null && found != announced) {
-            announced = found;
-            log.info("Using Vault economy '" + found.getName() + "' from " + rsp.getPlugin().getName() + ".");
-        }
+        return economy.isReady() && economy.deposit(player, amount);
     }
 }

@@ -1,5 +1,6 @@
 package com.mystipixel.royalenchanting.table;
 
+import com.mystipixel.royalcommon.hooks.RoyalItemsCheck;
 import com.mystipixel.royalenchanting.config.Settings;
 import com.mystipixel.royalenchanting.config.TableEntry;
 import com.mystipixel.royalenchanting.hook.EcoSkillsHook;
@@ -9,6 +10,9 @@ import com.mystipixel.royalenchanting.logic.LevelCheck;
 import com.mystipixel.royalenchanting.reward.RewardService;
 import io.papermc.paper.registry.RegistryAccess;
 import io.papermc.paper.registry.RegistryKey;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.TranslatableComponent;
+import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.Registry;
@@ -18,17 +22,20 @@ import org.bukkit.enchantments.Enchantment;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.PlayerInventory;
+import org.bukkit.inventory.meta.EnchantmentStorageMeta;
 import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.persistence.PersistentDataContainer;
 import org.bukkit.persistence.PersistentDataType;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.OptionalInt;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.logging.Logger;
 
 /**
@@ -73,10 +80,48 @@ public final class TableService {
                 || type == Material.WRITTEN_BOOK || type == Material.KNOWLEDGE_BOOK;
     }
 
+    // enchant key -> highest level the table has paid rewards for on this item; kept through removes
+    private static final NamespacedKey REWARDED = new NamespacedKey("royalenchanting", "rewarded");
+    private static final RoyalItemsCheck ROYALITEMS = new RoyalItemsCheck();
+
+    static {
+        // our own tag is on a book that came back out of a grindstone
+        ROYALITEMS.ignoreDataFrom(List.of(REWARDED.getNamespace()));
+    }
+
+    /**
+     * A plain book the table may turn into an enchanted one. Books that carry another plugin's data (a quest
+     * book, a menu item, an EcoItems ingredient) are left alone, because the result is a new vanilla item.
+     */
+    public static boolean isPlainBook(ItemStack item) {
+        if (item == null || item.getType() != Material.BOOK) {
+            return false;
+        }
+        return ROYALITEMS.isPlain(item);
+    }
+
+    /** Every enchant registered on this server with its display name, sorted by key. */
+    public static Map<NamespacedKey, String> registered() {
+        Map<NamespacedKey, String> out = new TreeMap<>(Comparator.comparing(NamespacedKey::toString));
+        for (Enchantment enchantment : RegistryAccess.registryAccess().getRegistry(RegistryKey.ENCHANTMENT)) {
+            NamespacedKey key = enchantment.getKey();
+            Component name = enchantment.description();
+            // vanilla names are translation keys, which the server can't turn into text
+            String plain = name instanceof TranslatableComponent ? ""
+                    : PlainTextComponentSerializer.plainText().serialize(name).replaceAll("[&\u00a7].", "").trim();
+            out.put(key, plain.isEmpty() ? Settings.prettify(key.getKey()) : plain);
+        }
+        return out;
+    }
+
     /** Every table enchant that can go on this kind of item, in config order. */
     public List<Option> options(Settings settings, ItemStack item) {
         List<Option> out = new ArrayList<>();
-        if (item == null || item.getType().isAir() || isBook(item)) {
+        if (item == null || item.getType().isAir()) {
+            return out;
+        }
+        boolean book = isBook(item);
+        if (book && !(settings.booksEnabled() && isPlainBook(item))) {
             return out;
         }
         ItemStack bare = stripped(item);
@@ -85,10 +130,11 @@ public final class TableService {
                 continue;
             }
             Enchantment enchantment = resolve(entry);
-            if (enchantment == null || !enchantment.canEnchantItem(bare)) {
+            // a book takes every enchant the table offers
+            if (enchantment == null || (!book && !enchantment.canEnchantItem(bare))) {
                 continue;
             }
-            int tableMax = settings.costs().tableMax(enchantment.getMaxLevel(), entry.maxLevel());
+            int tableMax = entry.costs().tableMax(enchantment.getMaxLevel(), entry.maxLevel());
             if (tableMax < 1) {
                 continue;
             }
@@ -121,10 +167,37 @@ public final class TableService {
     }
 
     /**
+     * The conflicting enchants above their own max level (Smite VII from a boss book): an apply that
+     * would delete one is refused. A per-entry {@code max-level} cap doesn't count here, so ordinary
+     * Protection IV from a villager is still replaced as before when the table only sells up to III.
+     */
+    public static Map<Enchantment, Integer> conflictsAboveMax(Map<Enchantment, Integer> conflicts) {
+        Map<Enchantment, Integer> out = new LinkedHashMap<>();
+        for (Map.Entry<Enchantment, Integer> e : conflicts.entrySet()) {
+            if (e.getValue() > e.getKey().getMaxLevel()) {
+                out.put(e.getKey(), e.getValue());
+            }
+        }
+        return out;
+    }
+
+    /** What the item's other enchants do to an apply of {@code option}. */
+    public static LevelCheck.Blocks blocks(ItemStack item, Option option) {
+        Map<Enchantment, Integer> conflicts = conflicts(item, option.enchantment());
+        boolean aboveMax = !conflictsAboveMax(conflicts).isEmpty();
+        // the level is irrelevant to the check: applied() asks canEnchantItem with the enchant taken off
+        boolean incompatible = applied(item, option.enchantment(), 1) == null;
+        return new LevelCheck.Blocks(aboveMax, incompatible);
+    }
+
+    /**
      * The item with {@code enchantment} at {@code level}, conflicting enchants removed; null when the
      * enchant still can't go on (an EcoEnchants type limit, required enchant or enchant-count limit).
      */
     public static ItemStack applied(ItemStack item, Enchantment enchantment, int level) {
+        if (item.getType() == Material.BOOK) {
+            return enchantedBook(item, enchantment, level);
+        }
         ItemStack result = item.clone();
         for (Enchantment conflict : conflicts(item, enchantment).keySet()) {
             result.removeEnchantment(conflict);
@@ -137,14 +210,28 @@ public final class TableService {
         return result;
     }
 
+    // A new item, so a dressed book's name and lore don't stay on it; only the record of paid rewards
+    // moves over, or a grindstone would turn one book into endless first-time rewards.
+    private static ItemStack enchantedBook(ItemStack book, Enchantment enchantment, int level) {
+        ItemStack result = new ItemStack(Material.ENCHANTED_BOOK);
+        if (!(result.getItemMeta() instanceof EnchantmentStorageMeta meta)) {
+            return null;
+        }
+        meta.addStoredEnchant(enchantment, level, true);
+        PersistentDataContainer paid = book.getPersistentDataContainer()
+                .get(REWARDED, PersistentDataType.TAG_CONTAINER);
+        if (paid != null) {
+            meta.getPersistentDataContainer().set(REWARDED, PersistentDataType.TAG_CONTAINER, paid);
+        }
+        result.setItemMeta(meta);
+        return result;
+    }
+
     public static ItemStack removed(ItemStack item, Enchantment enchantment) {
         ItemStack result = item.clone();
         result.removeEnchantment(enchantment);
         return result;
     }
-
-    // enchant key -> highest level the table has paid rewards for on this item; kept through removes
-    private static final NamespacedKey REWARDED = new NamespacedKey("royalenchanting", "rewarded");
 
     /** The highest level of {@code enchant} this item has earned rewards for at the table, 0 if none. */
     public static int rewardedLevel(ItemStack item, NamespacedKey enchant) {

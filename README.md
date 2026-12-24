@@ -21,7 +21,8 @@ ones share one table. Part of the Royal plugin suite.
 ```
 
 - **Put an item in** by clicking the open slot with it on your cursor, or by shift-clicking it in your
-  inventory. One item from a stack goes in. Books can't be enchanted here.
+  inventory. One item from a stack goes in. Books are refused unless
+  `books.enabled` is on (below).
 - **The list** shows every enchant in `enchants.yml` that can go on that item. Enchants you haven't
   unlocked still show, as a plain book in red, with what's missing. An enchant the item already has
   glows and shows its current level; one that conflicts with something on the item says what it would
@@ -30,7 +31,11 @@ ones share one table. Part of the Royal plugin suite.
   A–Z → Z–A. The choice is remembered until you log out.
 - **Click an enchant** to see its levels, I up to the highest the table offers, each with its cost,
   requirements and what clicking it would do:
-  - a level above the item's current one **applies** it, replacing any conflicting enchant;
+  - a level above the item's current one **applies** it, replacing any conflicting enchant. A
+    conflicting enchant above its own max level (Smite VII from a boss book) is never replaced: the
+    level reads "Blocked by a higher enchantment!" instead;
+  - a level that can't join the item's other enchants (an EcoEnchants type limit, a missing required
+    enchant) reads "Can't be combined with this item!";
   - the level the item already has **removes** the enchant, for the same cost. Because that costs
     levels, the first click only arms it (the level reads "Click again to confirm removal!") and a
     second click on the same level within 5 seconds removes it (`click-protection.confirm-remove-ms`);
@@ -45,6 +50,14 @@ charges none, as on Hypixel). An apply then pays the rewards below.
 
 Clicks on a level closer together than 400 ms (`click-protection.cooldown-ms`) count once, so a
 double-click applies a level once and never applies-then-removes it, and can't confirm a removal either.
+
+## Books
+
+Off by default. With `books.enabled: true` in `config.yml`, a plain book takes any enchant in `enchants.yml`,
+for the same requirements, costs and rewards as an item, and comes out as an enchanted book for the anvil.
+One book from a stack is used each time and holds one enchant. Books with a custom name or another plugin's
+data are refused, and so are books that are already enchanted. The record of paid rewards stays on the book
+through a grindstone, so clearing it and enchanting it again pays nothing.
 
 ## Bookshelf Power
 
@@ -63,9 +76,11 @@ Power**. Every level of every enchant costs, by default:
 | XP levels | 5 | 10 | 15 | 20 | 30 |
 | Lapis Lazuli | 0 | 0 | 0 | 0 | 0 |
 
-Lapis is off in the shipped `config.yml` (`costs.lapis: [0, 0, 0, 0, 0]`). Set the list to charge it; a
-config with no `costs.lapis` key at all falls back to 1, 2, 3, 4, 5. Only plain lapis counts; custom
-items built on lapis (enchanted lapis) are never spent.
+Lapis is off in the shipped `config.yml` (`costs.lapis: [0, 0, 0, 0, 0]`). Set the list to charge it.
+A config with no `costs.lapis` key takes the plugin's own default, which is also no lapis; an explicitly
+empty list (`lapis: []`) charges 1, 2, 3, 4, 5. When lapis is
+charged, the level's cost, the applied and removed messages and the removal prompt all say how much.
+Only plain lapis counts; custom items built on lapis (enchanted lapis) are never spent.
 The table offers as many levels as the cost lists have entries, never more than the enchant's own
 max-level.
 
@@ -124,7 +139,14 @@ enchants:
     bookshelf-power: 0
     max-level: 5            # optional cap below the enchant's own max
     enabled: true           # optional
+    costs:                  # optional: its own prices in place of config.yml's
+      xp-levels: [10, 20, 30, 40, 50]
+      lapis: [0, 0, 0, 0, 0]
 ```
+
+With its own `costs`, an enchant goes up to as many levels as its list has prices. Leave out `lapis` or
+`xp-levels` and that half comes from `config.yml`, with the last price covering any extra levels. An enchant
+whose costs can't be read is not offered, and the log says so.
 
 An enchant only appears for items it can go on: EcoEnchants' `targets` for custom enchants, vanilla's
 rules for vanilla ones. The shipped file is RoyalSkyblock's unlock table:
@@ -147,15 +169,37 @@ Bookshelf Power cap, the cost lists, the skill used for requirements, the reward
 enchants, click protection (`click-protection.cooldown-ms`, default 400; `click-protection.confirm-remove-ms`,
 default 5000, 0 to remove on the first click) and sounds. Every option is commented in the file.
 
+Settings that a new version adds are written into your file at startup. Your own lines stay as
+you wrote them, and the file from before is kept as `config.yml.bak-<date>`. A setting that can't be added
+safely, for example to a section written on one line, is left out and its default is used.
+
 ### messages.yml
 
 Every chat line and every name and lore line in the menu. `&` colour codes and `&#RRGGBB` hex.
 
+### Mistakes in a file
+
+A file with a YAML error never replaces working settings. On `/royalenchanting reload` that file keeps its last
+good copy, and you are told which file and line to fix. If `config.yml` or `enchants.yml` is broken when the
+server starts, enchanting tables stay shut (the vanilla screen included) until the file is fixed and reloaded.
+A broken `messages.yml` only means the plugin's own text is used.
+
+New settings are added to `config.yml` at startup after an update. The file from before is kept next to it as
+`config.yml.bak-<date>`.
+
 ## Commands
 
 ```text
-/royalenchanting reload     Re-read config.yml, enchants.yml and messages.yml; open menus redraw
+/royalenchanting reload                  Re-read config.yml, enchants.yml and messages.yml; open menus redraw
+/royalenchanting import                  Add every enchant enchants.yml doesn't list yet, switched off
+/royalenchanting open <player> [power]   Open the menu without a table, for NPCs, hub menus and buttons
 ```
+
+`import` keeps the file from before as `enchants.yml.before-import-<date>`. Blocked enchants are left out. Set each new
+entry's requirements before removing `enabled: false`: they start at 0.
+
+`open` uses the Bookshelf Power you give, 0 if you leave it out, and never more than `bookshelf-power.max`. The
+player still needs `royalenchanting.use` and the Enchanting level.
 
 Alias: `/renchanting`.
 
@@ -163,7 +207,7 @@ Alias: `/renchanting`.
 
 ```text
 royalenchanting.use     default: true   Use enchanting tables (without it, the table does nothing)
-royalenchanting.admin   default: op     /royalenchanting reload
+royalenchanting.admin   default: op     The commands above
 ```
 
 ---
@@ -186,6 +230,15 @@ All optional; the plugin soft-depends on each.
   pay still goes through.
 
 The startup log lists which integrations were found.
+
+### Events for other plugins
+
+`com.mystipixel.royalenchanting.api` has two cancellable events, fired on the main thread once every check
+has passed and before anything is charged: `RoyalEnchantApplyEvent` and `RoyalEnchantRemoveEvent`. Both give
+the player, copies of the item before and after, the enchant and its `enchants.yml` id, the level, the XP
+and lapis cost, and whether the table's rewards will be paid. Cancelling one charges nothing and leaves the
+item as it was. To count finished enchants, listen at `MONITOR` with `ignoreCancelled = true`. To stop one,
+cancel it: closing the menu or taking the XP inside the event also drops the change, but without a cancel.
 
 ---
 
