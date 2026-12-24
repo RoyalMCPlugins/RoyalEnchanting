@@ -1,3 +1,23 @@
+## 2026.52.0 - 2026-12-24
+
+### Before you update
+- Back up `plugins/RoyalEnchanting/` first.
+- If `config.yml` or `enchants.yml` has a YAML error at startup, enchanting tables stay shut until it is fixed and reloaded.
+
+### Features
+- Enchant plain books at the table (`books.enabled`). Off by default.
+- Costs per enchant.
+- `/royalenchanting import` adds every enchant that is not listed yet, switched off, and `/royalenchanting open` opens the menu without a table.
+- New settings are added to your `config.yml` with their comments, after a backup.
+- Events other plugins can cancel before an enchant is applied or removed.
+
+### Fixes
+- EcoEnchants descriptions show again on current eco versions.
+- An enchant above its own maximum level is never replaced by a weaker one.
+- Items the table refuses stay out of it, and a level that can't be combined says so.
+- One broken description no longer hides all the others.
+- A reload with a YAML error keeps the settings from before.
+
 ## 2026.50.0 - 2026-12-10
 
 ### Fixes
