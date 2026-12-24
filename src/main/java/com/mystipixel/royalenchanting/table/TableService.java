@@ -9,6 +9,9 @@ import com.mystipixel.royalenchanting.logic.LevelCheck;
 import com.mystipixel.royalenchanting.reward.RewardService;
 import io.papermc.paper.registry.RegistryAccess;
 import io.papermc.paper.registry.RegistryKey;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.TranslatableComponent;
+import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.Registry;
@@ -24,12 +27,14 @@ import org.bukkit.persistence.PersistentDataContainer;
 import org.bukkit.persistence.PersistentDataType;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.OptionalInt;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.logging.Logger;
 
 /**
@@ -102,6 +107,20 @@ public final class TableService {
                 && !meta.hasCustomModelDataComponent() && !meta.hasItemModel();
     }
 
+    /** Every enchant registered on this server with its display name, sorted by key. */
+    public static Map<NamespacedKey, String> registered() {
+        Map<NamespacedKey, String> out = new TreeMap<>(Comparator.comparing(NamespacedKey::toString));
+        for (Enchantment enchantment : RegistryAccess.registryAccess().getRegistry(RegistryKey.ENCHANTMENT)) {
+            NamespacedKey key = enchantment.getKey();
+            Component name = enchantment.description();
+            // vanilla names are translation keys, which the server can't turn into text
+            String plain = name instanceof TranslatableComponent ? ""
+                    : PlainTextComponentSerializer.plainText().serialize(name).replaceAll("[&\u00a7].", "").trim();
+            out.put(key, plain.isEmpty() ? Settings.prettify(key.getKey()) : plain);
+        }
+        return out;
+    }
+
     /** Every table enchant that can go on this kind of item, in config order. */
     public List<Option> options(Settings settings, ItemStack item) {
         List<Option> out = new ArrayList<>();
@@ -122,7 +141,7 @@ public final class TableService {
             if (enchantment == null || (!book && !enchantment.canEnchantItem(bare))) {
                 continue;
             }
-            int tableMax = settings.costs().tableMax(enchantment.getMaxLevel(), entry.maxLevel());
+            int tableMax = entry.costs().tableMax(enchantment.getMaxLevel(), entry.maxLevel());
             if (tableMax < 1) {
                 continue;
             }

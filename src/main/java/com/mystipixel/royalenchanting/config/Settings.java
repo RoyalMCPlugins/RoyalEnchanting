@@ -55,6 +55,7 @@ public final class Settings {
     private final long clickCooldownMs;
     private final long confirmRemoveMs;
     private final Map<String, TableEntry> entries;
+    private final Set<NamespacedKey> blocked;
 
     public Settings(FileConfiguration config, YamlConfiguration enchants, Logger log) {
         this.maxPower = Math.max(0, config.getInt("bookshelf-power.max", 20));
@@ -110,11 +111,12 @@ public final class Settings {
                 blocked.add(key);
             }
         }
-        this.entries = Collections.unmodifiableMap(parseEntries(enchants, blocked, log));
+        this.blocked = Set.copyOf(blocked);
+        this.entries = Collections.unmodifiableMap(parseEntries(enchants, blocked, costs, log));
     }
 
     private static Map<String, TableEntry> parseEntries(YamlConfiguration file, Set<NamespacedKey> blocked,
-                                                        Logger log) {
+                                                        CostTable shared, Logger log) {
         Map<String, TableEntry> out = new LinkedHashMap<>();
         ConfigurationSection section = file.getConfigurationSection("enchants");
         if (section == null) {
@@ -138,8 +140,63 @@ public final class Settings {
             LevelCheck.Requirement requirement = new LevelCheck.Requirement(
                     Math.max(0, e.getInt("skill-level", 0)),
                     Math.max(0, e.getInt("bookshelf-power", 0)));
+            CostTable costs = ownCosts(e, shared);
+            if (costs == null) {
+                // never offered at a guessed price
+                log.warning("enchants.yml: the costs of '" + id + "' are not lists of whole numbers; it is not"
+                        + " offered until they are fixed.");
+                continue;
+            }
             String name = e.getString("name", prettify(key.getKey()));
-            out.put(id, new TableEntry(id, key, name, requirement, Math.max(0, e.getInt("max-level", 0))));
+            out.put(id, new TableEntry(id, key, name, requirement, Math.max(0, e.getInt("max-level", 0)), costs));
+        }
+        return out;
+    }
+
+    /** The entry's own prices, {@code shared} without any, or null when they can't be read. */
+    private static CostTable ownCosts(ConfigurationSection entry, CostTable shared) {
+        if (!entry.contains("costs")) {
+            return shared;
+        }
+        ConfigurationSection own = entry.getConfigurationSection("costs");
+        if (own == null) {
+            return null;
+        }
+        List<Integer> xp = own.contains("xp-levels") ? wholeNumbers(own, "xp-levels") : shared.xpLevels();
+        List<Integer> lapis = own.contains("lapis") ? wholeNumbers(own, "lapis") : shared.lapis();
+        if (xp == null || lapis == null) {
+            return null;
+        }
+        // with only one of the two set, the shared list's last price covers the extra levels
+        if (!own.contains("lapis")) {
+            lapis = extended(lapis, xp.size());
+        }
+        if (!own.contains("xp-levels")) {
+            xp = extended(xp, lapis.size());
+        }
+        return new CostTable(xp.subList(0, Math.min(xp.size(), MAX_LEVELS)),
+                lapis.subList(0, Math.min(lapis.size(), MAX_LEVELS)));
+    }
+
+    private static List<Integer> wholeNumbers(ConfigurationSection section, String path) {
+        List<?> raw = section.getList(path);
+        if (raw == null || raw.isEmpty()) {
+            return null;
+        }
+        List<Integer> out = new ArrayList<>();
+        for (Object value : raw) {
+            if (!(value instanceof Integer number) || number < 0) {
+                return null;
+            }
+            out.add(number);
+        }
+        return out;
+    }
+
+    private static List<Integer> extended(List<Integer> values, int size) {
+        List<Integer> out = new ArrayList<>(values);
+        while (out.size() < size) {
+            out.add(values.getLast());
         }
         return out;
     }
@@ -171,6 +228,12 @@ public final class Settings {
         return maxPower;
     }
 
+    /** Enchants never offered: {@link #ALWAYS_BLOCKED} and config.yml's own list. */
+    public Set<NamespacedKey> blocked() {
+        return blocked;
+    }
+
+    /** What a level costs for an enchant without its own prices. */
     public CostTable costs() {
         return costs;
     }

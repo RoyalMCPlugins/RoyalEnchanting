@@ -6,6 +6,9 @@
 #     bookshelf-power:     Bookshelf Power the table needs (0-20)
 #     max-level:           optional cap below the enchant's own maximum
 #     enabled:             optional, false hides the entry
+#     costs:               optional, its own prices in place of config.yml's
+#       xp-levels: [30, 40]     one price per level, so this one goes up to II
+#       lapis: [0, 0]           optional
 #
 # An enchant only appears for items it can go on (its EcoEnchants targets, or vanilla's rules), and
 # never above its own max-level or the number of levels priced in config.yml.

@@ -24,6 +24,7 @@ public final class MessageManager {
     // Lines earlier jars shipped, word for word. A server file still holding one of them gets the current
     // default instead, so an untouched messages.yml picks up fixes such as the lapis wording.
     private static final Map<String, Set<String>> OLD_DEFAULTS = Map.of(
+            "usage", Set.of("&7Usage: &f/%label% reload"),
             "applied", Set.of(
                     "&aYou enchanted your item with &d%enchant%&a for &3%xp% Exp Levels&a.",
                     "&aYou enchanted your item with &d%enchant%&a for &3%xp% Exp Levels&a and &9%lapis% Lapis Lazuli&a."),

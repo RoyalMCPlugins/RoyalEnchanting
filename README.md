@@ -139,7 +139,14 @@ enchants:
     bookshelf-power: 0
     max-level: 5            # optional cap below the enchant's own max
     enabled: true           # optional
+    costs:                  # optional: its own prices in place of config.yml's
+      xp-levels: [10, 20, 30, 40, 50]
+      lapis: [0, 0, 0, 0, 0]
 ```
+
+With its own `costs`, an enchant goes up to as many levels as its list has prices. Leave out `lapis` or
+`xp-levels` and that half comes from `config.yml`, with the last price covering any extra levels. An enchant
+whose costs can't be read is not offered, and the log says so.
 
 An enchant only appears for items it can go on: EcoEnchants' `targets` for custom enchants, vanilla's
 rules for vanilla ones. The shipped file is RoyalSkyblock's unlock table:
@@ -179,8 +186,16 @@ New settings are added to `config.yml` at startup after an update. The file from
 ## Commands
 
 ```text
-/royalenchanting reload     Re-read config.yml, enchants.yml and messages.yml; open menus redraw
+/royalenchanting reload                  Re-read config.yml, enchants.yml and messages.yml; open menus redraw
+/royalenchanting import                  Add every enchant enchants.yml doesn't list yet, switched off
+/royalenchanting open <player> [power]   Open the menu without a table, for NPCs, hub menus and buttons
 ```
+
+`import` keeps the file from before as `enchants.yml.before-import`. Blocked enchants are left out. Set each new
+entry's requirements before removing `enabled: false`: they start at 0.
+
+`open` uses the Bookshelf Power you give, 0 if you leave it out, and never more than `bookshelf-power.max`. The
+player still needs `royalenchanting.use` and the Enchanting level.
 
 Alias: `/renchanting`.
 
@@ -188,7 +203,7 @@ Alias: `/renchanting`.
 
 ```text
 royalenchanting.use     default: true   Use enchanting tables (without it, the table does nothing)
-royalenchanting.admin   default: op     /royalenchanting reload
+royalenchanting.admin   default: op     The commands above
 ```
 
 ---

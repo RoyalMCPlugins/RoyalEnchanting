@@ -5,6 +5,7 @@ import com.mystipixel.royalcommon.config.ConfigFile;
 import com.mystipixel.royalcommon.config.MissingKeys;
 import com.mystipixel.royalcommon.util.StartupLock;
 import com.mystipixel.royalenchanting.command.RoyalEnchantingCommand;
+import com.mystipixel.royalenchanting.config.EnchantImport;
 import com.mystipixel.royalenchanting.config.Settings;
 import com.mystipixel.royalenchanting.gui.MenuListener;
 import com.mystipixel.royalenchanting.gui.MenuService;
@@ -18,6 +19,7 @@ import org.bukkit.command.PluginCommand;
 import org.bukkit.plugin.java.JavaPlugin;
 
 import java.io.IOException;
+import java.util.List;
 
 public final class RoyalEnchantingPlugin extends JavaPlugin {
 
@@ -96,6 +98,11 @@ public final class RoyalEnchantingPlugin extends JavaPlugin {
         return text && files;
     }
 
+    /** Adds the enchants enchants.yml doesn't list yet, switched off. Returns the ids added. */
+    public List<String> importEnchants() throws BadYamlException, IOException {
+        return EnchantImport.run(enchants.file(), TableService.registered(), settings.blocked());
+    }
+
     private void readSettings() {
         this.settings = new Settings(config.yaml(), enchants.yaml(), getLogger());
     }
@@ -132,6 +139,10 @@ public final class RoyalEnchantingPlugin extends JavaPlugin {
 
     public RewardService rewards() {
         return rewards;
+    }
+
+    public MenuService menus() {
+        return menus;
     }
 
     public EnchantDescriptions descriptions() {
