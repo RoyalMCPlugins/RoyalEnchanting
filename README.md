@@ -169,6 +169,9 @@ Bookshelf Power cap, the cost lists, the skill used for requirements, the reward
 enchants, click protection (`click-protection.cooldown-ms`, default 400; `click-protection.confirm-remove-ms`,
 default 5000, 0 to remove on the first click) and sounds. Every option is commented in the file.
 
+Settings that a new version adds are written into your file at startup. Your values stay as they are, but
+comments on list entries can be lost; the file from before is kept as `config.yml.bak-<date>`.
+
 ### messages.yml
 
 Every chat line and every name and lore line in the menu. `&` colour codes and `&#RRGGBB` hex.
@@ -191,7 +194,7 @@ New settings are added to `config.yml` at startup after an update. The file from
 /royalenchanting open <player> [power]   Open the menu without a table, for NPCs, hub menus and buttons
 ```
 
-`import` keeps the file from before as `enchants.yml.before-import`. Blocked enchants are left out. Set each new
+`import` keeps the file from before as `enchants.yml.before-import-<date>`. Blocked enchants are left out. Set each new
 entry's requirements before removing `enabled: false`: they start at 0.
 
 `open` uses the Bookshelf Power you give, 0 if you leave it out, and never more than `bookshelf-power.max`. The
@@ -233,7 +236,8 @@ The startup log lists which integrations were found.
 has passed and before anything is charged: `RoyalEnchantApplyEvent` and `RoyalEnchantRemoveEvent`. Both give
 the player, copies of the item before and after, the enchant and its `enchants.yml` id, the level, the XP
 and lapis cost, and whether the table's rewards will be paid. Cancelling one charges nothing and leaves the
-item as it was. To count finished enchants, listen at `MONITOR` with `ignoreCancelled = true`.
+item as it was. To count finished enchants, listen at `MONITOR` with `ignoreCancelled = true`. To stop one,
+cancel it: closing the menu or taking the XP inside the event also drops the change, but without a cancel.
 
 ---
 

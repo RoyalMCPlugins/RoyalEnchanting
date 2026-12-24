@@ -9,6 +9,7 @@ import org.junit.jupiter.api.io.TempDir;
 import java.io.File;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -26,6 +27,16 @@ class EnchantImportTest {
 
     private File file(String text) throws Exception {
         return Files.writeString(folder.resolve("enchants.yml"), text).toFile();
+    }
+
+    private List<String> backups() throws Exception {
+        List<String> out = new ArrayList<>();
+        try (var files = Files.newDirectoryStream(folder, "enchants.yml.before-import-*")) {
+            for (Path backup : files) {
+                out.add(Files.readString(backup));
+            }
+        }
+        return out;
     }
 
     private static Map<NamespacedKey, String> found(String... keys) {
@@ -62,7 +73,7 @@ class EnchantImportTest {
         assertFalse(yaml.contains("enchants.mending.key"));
         assertEquals("other:sharpness", yaml.getString("enchants.other_sharpness.key"));
         assertEquals("other:a.b", yaml.getString("enchants.a_b.key"));
-        assertEquals(before, Files.readString(folder.resolve(EnchantImport.BACKUP)));
+        assertEquals(List.of(before), backups());
 
         // a second run finds everything listed and leaves the file alone
         assertTrue(EnchantImport.run(file, found("minecraft:mending", "other:sharpness", "other:a.b"), Set.of()).isEmpty());
@@ -75,6 +86,6 @@ class EnchantImportTest {
         File file = file(broken);
         assertThrows(BadYamlException.class, () -> EnchantImport.run(file, found("minecraft:mending"), Set.of()));
         assertEquals(broken, Files.readString(file.toPath()));
-        assertFalse(Files.exists(folder.resolve(EnchantImport.BACKUP)));
+        assertTrue(backups().isEmpty());
     }
 }

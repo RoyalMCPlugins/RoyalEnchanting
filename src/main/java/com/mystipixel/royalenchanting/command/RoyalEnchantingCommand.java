@@ -77,6 +77,10 @@ public final class RoyalEnchantingCommand implements TabExecutor {
             plugin.messages().send(sender, "open-no-permission", "player", target.getName());
             return;
         }
+        if (target.isDead()) {
+            plugin.messages().send(sender, "open-dead", "player", target.getName());
+            return;
+        }
         // next tick: NPC and menu plugins run this from inside a click, where opening a menu isn't safe
         Bukkit.getScheduler().runTask(plugin, () -> {
             if (target.isOnline() && !target.isDead() && !plugin.isLocked()) {

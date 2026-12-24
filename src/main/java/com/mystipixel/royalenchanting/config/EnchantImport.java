@@ -12,6 +12,8 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -21,13 +23,14 @@ import java.util.Set;
 /** Adds the enchants enchants.yml doesn't list yet, switched off, so owners don't write the list by hand. */
 public final class EnchantImport {
 
-    public static final String BACKUP = "enchants.yml.before-import";
+    private static final DateTimeFormatter STAMP = DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss");
 
     private EnchantImport() {
     }
 
     /**
-     * Adds to the file on disk. The file from before is kept as {@link #BACKUP}. Nothing is written when there
+     * Adds to the file on disk. The file from before is kept as
+     * {@code enchants.yml.before-import-<date>}, a new one each time. Nothing is written when there
      * is nothing to add or the file doesn't parse.
      *
      * @param found the server's enchants and their display names, in the order to add them
@@ -44,7 +47,8 @@ public final class EnchantImport {
         Path target = file.toPath();
         Path fresh = target.resolveSibling(file.getName() + ".new");
         Files.writeString(fresh, yaml.saveToString(), StandardCharsets.UTF_8);
-        Files.copy(target, target.resolveSibling(BACKUP), StandardCopyOption.REPLACE_EXISTING);
+        Files.copy(target, target.resolveSibling(
+                file.getName() + ".before-import-" + LocalDateTime.now().format(STAMP)), StandardCopyOption.REPLACE_EXISTING);
         Files.move(fresh, target, StandardCopyOption.REPLACE_EXISTING);
         return added;
     }

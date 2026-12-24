@@ -153,6 +153,7 @@ public final class MenuService {
             Player player = Bukkit.getPlayer(menu.owner());
             if (player != null) {
                 menu.descriptions.clear();
+                guard.disarm(menu.owner()); // the second click would pay a price not shown at the first
                 if (menu.selected() != null && !settings().entries().containsKey(menu.selected())) {
                     menu.showList();
                 }

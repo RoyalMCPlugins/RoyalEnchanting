@@ -1,5 +1,6 @@
 package com.mystipixel.royalenchanting.table;
 
+import com.mystipixel.royalcommon.hooks.RoyalItemsCheck;
 import com.mystipixel.royalenchanting.config.Settings;
 import com.mystipixel.royalenchanting.config.TableEntry;
 import com.mystipixel.royalenchanting.hook.EcoSkillsHook;
@@ -79,6 +80,8 @@ public final class TableService {
                 || type == Material.WRITTEN_BOOK || type == Material.KNOWLEDGE_BOOK;
     }
 
+    private static final RoyalItemsCheck ROYALITEMS = new RoyalItemsCheck();
+
     /**
      * A plain book the table may turn into an enchanted one. Books that carry another plugin's data (a quest
      * book, a menu item, an EcoItems ingredient) are left alone, because the result is a new vanilla item.
@@ -87,24 +90,13 @@ public final class TableService {
         if (item == null || item.getType() != Material.BOOK) {
             return false;
         }
-        if (!item.hasItemMeta()) {
-            return true;
+        ItemStack bare = item;
+        if (item.getPersistentDataContainer().has(REWARDED)) {
+            // our own tag, on a book that came back out of a grindstone
+            bare = item.clone();
+            bare.editPersistentDataContainer(data -> data.remove(REWARDED));
         }
-        for (NamespacedKey key : item.getPersistentDataContainer().getKeys()) {
-            // our own tag is on a book that came back out of a grindstone; RoyalItems' is on every dressed book
-            boolean ours = key.equals(REWARDED);
-            boolean dressed = key.getNamespace().equals("royalitems");
-            if (!ours && !dressed) {
-                return false;
-            }
-        }
-        String royalId = item.getPersistentDataContainer().get(ROYALITEMS_ID, PersistentDataType.STRING);
-        if (royalId != null) {
-            return royalId.equals("book"); // its name and lore are RoyalItems' own
-        }
-        ItemMeta meta = item.getItemMeta();
-        return !meta.hasDisplayName() && !meta.hasItemName() && !meta.hasLore() && !meta.hasEnchants()
-                && !meta.hasCustomModelDataComponent() && !meta.hasItemModel();
+        return ROYALITEMS.isPlain(bare);
     }
 
     /** Every enchant registered on this server with its display name, sorted by key. */

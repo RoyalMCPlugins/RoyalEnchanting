@@ -9,7 +9,9 @@ import org.bukkit.inventory.ItemStack;
 /**
  * Fired on the main thread when a player has clicked a level at the table, every check has passed and
  * nothing has been charged yet. Cancel it to stop the change: nothing is charged and the item is left
- * as it was. A listener at MONITOR that sees it not cancelled can count it as done.
+ * as it was. A listener at MONITOR that sees it not cancelled can count it as done, as long as no listener
+ * closes the menu or takes the player's XP or lapis: the change is then dropped without a cancel, so cancel
+ * the event instead of doing that.
  *
  * <p>The items are copies: changing them changes nothing at the table.
  */

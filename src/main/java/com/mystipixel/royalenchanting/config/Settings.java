@@ -143,8 +143,8 @@ public final class Settings {
             CostTable costs = ownCosts(e, shared);
             if (costs == null) {
                 // never offered at a guessed price
-                log.warning("enchants.yml: the costs of '" + id + "' are not lists of whole numbers; it is not"
-                        + " offered until they are fixed.");
+                log.warning("enchants.yml: the costs of '" + id + "' must be xp-levels and lapis, as lists of whole"
+                        + " numbers; it is not offered until they are fixed.");
                 continue;
             }
             String name = e.getString("name", prettify(key.getKey()));
@@ -153,13 +153,16 @@ public final class Settings {
         return out;
     }
 
+    private static final Set<String> COST_KEYS = Set.of("xp-levels", "lapis");
+
     /** The entry's own prices, {@code shared} without any, or null when they can't be read. */
     private static CostTable ownCosts(ConfigurationSection entry, CostTable shared) {
         if (!entry.contains("costs")) {
             return shared;
         }
         ConfigurationSection own = entry.getConfigurationSection("costs");
-        if (own == null) {
+        // a misspelt key would otherwise mean the shared price, without a word
+        if (own == null || own.getKeys(false).isEmpty() || !COST_KEYS.containsAll(own.getKeys(false))) {
             return null;
         }
         List<Integer> xp = own.contains("xp-levels") ? wholeNumbers(own, "xp-levels") : shared.xpLevels();

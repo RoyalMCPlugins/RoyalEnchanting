@@ -156,6 +156,8 @@ class SettingsTest {
                   c: {costs: {xp-levels: [30, "40 levels"]}}
                   d: {costs: {xp-levels: [-5]}}
                   e: {costs: {lapis: []}}
+                  f: {costs: {xp-level: [90]}}
+                  g: {costs: {}}
                 """);
         assertEquals(List.of("fine"), List.copyOf(entries.keySet()));
     }
