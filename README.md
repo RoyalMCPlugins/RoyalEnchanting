@@ -169,8 +169,9 @@ Bookshelf Power cap, the cost lists, the skill used for requirements, the reward
 enchants, click protection (`click-protection.cooldown-ms`, default 400; `click-protection.confirm-remove-ms`,
 default 5000, 0 to remove on the first click) and sounds. Every option is commented in the file.
 
-Settings that a new version adds are written into your file at startup. Your values stay as they are, but
-comments on list entries can be lost; the file from before is kept as `config.yml.bak-<date>`.
+Settings that a new version adds are written into your file at startup. Your own lines stay as
+you wrote them, and the file from before is kept as `config.yml.bak-<date>`. A setting that can't be added
+safely, for example to a section written on one line, is left out and its default is used.
 
 ### messages.yml
 
