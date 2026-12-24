@@ -216,9 +216,7 @@ public final class MenuService {
                 refused(player);
                 return;
             }
-            if (TableService.isBook(cursor)) {
-                messages().send(player, "books-not-allowed");
-                fail(player);
+            if (refusesBook(player, cursor)) {
                 return;
             }
             ItemStack one = cursor.clone();
@@ -240,6 +238,20 @@ public final class MenuService {
         resync(player);
     }
 
+    // says why when it does
+    private boolean refusesBook(Player player, ItemStack item) {
+        if (!TableService.isBook(item)) {
+            return false;
+        }
+        boolean enabled = settings().booksEnabled();
+        if (enabled && TableService.isPlainBook(item)) {
+            return false;
+        }
+        messages().send(player, enabled ? "books-plain-only" : "books-not-allowed");
+        fail(player);
+        return true;
+    }
+
     /** A move into the table that another plugin refused: nothing moves, the client is put right. */
     void refused(Player player) {
         fail(player);
@@ -255,9 +267,7 @@ public final class MenuService {
             fail(player);
             return;
         }
-        if (TableService.isBook(item)) {
-            messages().send(player, "books-not-allowed");
-            fail(player);
+        if (refusesBook(player, item)) {
             return;
         }
         ItemStack one = item.clone();
@@ -487,7 +497,10 @@ public final class MenuService {
             return;
         }
         if (options.isEmpty()) {
-            contents[EMPTY_NOTICE] = button(Material.GRAY_DYE, "gui.no-enchants");
+            // an enchanted book in the slot is always one this menu just made: books go in plain
+            boolean madeBook = menu.input().getType() == Material.ENCHANTED_BOOK;
+            contents[EMPTY_NOTICE] = madeBook ? button(Material.LIME_DYE, "gui.book-done")
+                    : button(Material.GRAY_DYE, "gui.no-enchants");
             return;
         }
         List<TableService.Option> sorted = menu.sort().sort(options, o -> o.entry().name(), o -> o.currentLevel() > 0);

@@ -18,6 +18,7 @@ import org.bukkit.enchantments.Enchantment;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.PlayerInventory;
+import org.bukkit.inventory.meta.EnchantmentStorageMeta;
 import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.persistence.PersistentDataContainer;
 import org.bukkit.persistence.PersistentDataType;
@@ -73,10 +74,42 @@ public final class TableService {
                 || type == Material.WRITTEN_BOOK || type == Material.KNOWLEDGE_BOOK;
     }
 
+    /**
+     * A plain book the table may turn into an enchanted one. Books that carry another plugin's data (a quest
+     * book, a menu item, an EcoItems ingredient) are left alone, because the result is a new vanilla item.
+     */
+    public static boolean isPlainBook(ItemStack item) {
+        if (item == null || item.getType() != Material.BOOK) {
+            return false;
+        }
+        if (!item.hasItemMeta()) {
+            return true;
+        }
+        for (NamespacedKey key : item.getPersistentDataContainer().getKeys()) {
+            // our own tag is on a book that came back out of a grindstone; RoyalItems' is on every dressed book
+            boolean ours = key.equals(REWARDED);
+            boolean dressed = key.getNamespace().equals("royalitems");
+            if (!ours && !dressed) {
+                return false;
+            }
+        }
+        String royalId = item.getPersistentDataContainer().get(ROYALITEMS_ID, PersistentDataType.STRING);
+        if (royalId != null) {
+            return royalId.equals("book"); // its name and lore are RoyalItems' own
+        }
+        ItemMeta meta = item.getItemMeta();
+        return !meta.hasDisplayName() && !meta.hasItemName() && !meta.hasLore() && !meta.hasEnchants()
+                && !meta.hasCustomModelDataComponent() && !meta.hasItemModel();
+    }
+
     /** Every table enchant that can go on this kind of item, in config order. */
     public List<Option> options(Settings settings, ItemStack item) {
         List<Option> out = new ArrayList<>();
-        if (item == null || item.getType().isAir() || isBook(item)) {
+        if (item == null || item.getType().isAir()) {
+            return out;
+        }
+        boolean book = isBook(item);
+        if (book && !(settings.booksEnabled() && isPlainBook(item))) {
             return out;
         }
         ItemStack bare = stripped(item);
@@ -85,7 +118,8 @@ public final class TableService {
                 continue;
             }
             Enchantment enchantment = resolve(entry);
-            if (enchantment == null || !enchantment.canEnchantItem(bare)) {
+            // a book takes every enchant the table offers
+            if (enchantment == null || (!book && !enchantment.canEnchantItem(bare))) {
                 continue;
             }
             int tableMax = settings.costs().tableMax(enchantment.getMaxLevel(), entry.maxLevel());
@@ -149,6 +183,9 @@ public final class TableService {
      * enchant still can't go on (an EcoEnchants type limit, required enchant or enchant-count limit).
      */
     public static ItemStack applied(ItemStack item, Enchantment enchantment, int level) {
+        if (item.getType() == Material.BOOK) {
+            return enchantedBook(item, enchantment, level);
+        }
         ItemStack result = item.clone();
         for (Enchantment conflict : conflicts(item, enchantment).keySet()) {
             result.removeEnchantment(conflict);
@@ -158,6 +195,23 @@ public final class TableService {
             return null;
         }
         result.addUnsafeEnchantment(enchantment, level);
+        return result;
+    }
+
+    // A new item, so a dressed book's name and lore don't stay on it; only the record of paid rewards
+    // moves over, or a grindstone would turn one book into endless first-time rewards.
+    private static ItemStack enchantedBook(ItemStack book, Enchantment enchantment, int level) {
+        ItemStack result = new ItemStack(Material.ENCHANTED_BOOK);
+        if (!(result.getItemMeta() instanceof EnchantmentStorageMeta meta)) {
+            return null;
+        }
+        meta.addStoredEnchant(enchantment, level, true);
+        PersistentDataContainer paid = book.getPersistentDataContainer()
+                .get(REWARDED, PersistentDataType.TAG_CONTAINER);
+        if (paid != null) {
+            meta.getPersistentDataContainer().set(REWARDED, PersistentDataType.TAG_CONTAINER, paid);
+        }
+        result.setItemMeta(meta);
         return result;
     }
 

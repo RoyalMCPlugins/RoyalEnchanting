@@ -9,6 +9,8 @@ usage: "&7Usage: &f/%label% reload"
 reloaded: "&aRoyalEnchanting reloaded: &f%enchants%&a enchants in the table."
 
 books-not-allowed: "&cBooks can't be enchanted at the table."
+# with books.enabled in config.yml
+books-plain-only: "&cOnly plain books can be enchanted at the table."
 item-dropped: "&eYour inventory was full, so your item was dropped at your feet."
 
 # %lapis_cost% is lapis-cost below when the level costs lapis, and nothing when it doesn't.
@@ -51,6 +53,11 @@ gui:
     lore:
       - "&7This item can't be enchanted"
       - "&7at the table."
+  book-done:
+    name: "&aBook Enchanted"
+    lore:
+      - "&7Take your book out, then add it"
+      - "&7to an item in an anvil."
   bookshelf:
     name: "&dBookshelf Power"
     lore:

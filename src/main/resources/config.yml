@@ -67,6 +67,12 @@ refunds:
 # always blocked and need not be listed.
 blocked-enchants: []
 
+# Plain books at the table. true: a book takes any enchant in enchants.yml, for the same requirements, costs
+# and rewards as an item, and comes out as an enchanted book for the anvil. false: books are refused.
+# Named books and books that belong to another plugin are never accepted.
+books:
+  enabled: false
+
 # Cancel any vanilla enchanting screen that opens some other way (a command, another plugin), since
 # the vanilla table can roll Fortune.
 block-vanilla-table: true
