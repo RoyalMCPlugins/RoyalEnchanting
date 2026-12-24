@@ -121,23 +121,14 @@ public final class TableService {
     }
 
     /**
-     * The highest level the table hands out for {@code enchantment}. An enchant the table doesn't offer
-     * counts up to its own max level, so anything past that came from a book, a boss or a command.
+     * The conflicting enchants above their own max level (Smite VII from a boss book): an apply that
+     * would delete one is refused. A per-entry {@code max-level} cap doesn't count here, so ordinary
+     * Protection IV from a villager is still replaced as before when the table only sells up to III.
      */
-    public static int tableMaxOf(Settings settings, Enchantment enchantment) {
-        for (TableEntry entry : settings.entries().values()) {
-            if (entry.key().equals(enchantment.getKey())) {
-                return settings.costs().tableMax(enchantment.getMaxLevel(), entry.maxLevel());
-            }
-        }
-        return enchantment.getMaxLevel();
-    }
-
-    /** The conflicting enchants above the table's max: an apply that would delete one is refused. */
-    public static Map<Enchantment, Integer> conflictsAboveMax(Settings settings, Map<Enchantment, Integer> conflicts) {
+    public static Map<Enchantment, Integer> conflictsAboveMax(Map<Enchantment, Integer> conflicts) {
         Map<Enchantment, Integer> out = new LinkedHashMap<>();
         for (Map.Entry<Enchantment, Integer> e : conflicts.entrySet()) {
-            if (e.getValue() > tableMaxOf(settings, e.getKey())) {
+            if (e.getValue() > e.getKey().getMaxLevel()) {
                 out.put(e.getKey(), e.getValue());
             }
         }
@@ -145,9 +136,9 @@ public final class TableService {
     }
 
     /** What the item's other enchants do to an apply of {@code option}. */
-    public static LevelCheck.Blocks blocks(Settings settings, ItemStack item, Option option) {
+    public static LevelCheck.Blocks blocks(ItemStack item, Option option) {
         Map<Enchantment, Integer> conflicts = conflicts(item, option.enchantment());
-        boolean aboveMax = !conflictsAboveMax(settings, conflicts).isEmpty();
+        boolean aboveMax = !conflictsAboveMax(conflicts).isEmpty();
         // the level is irrelevant to the check: applied() asks canEnchantItem with the enchant taken off
         boolean incompatible = applied(item, option.enchantment(), 1) == null;
         return new LevelCheck.Blocks(aboveMax, incompatible);

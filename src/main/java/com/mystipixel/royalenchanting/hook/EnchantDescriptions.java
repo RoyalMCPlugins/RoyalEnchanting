@@ -32,6 +32,8 @@ public final class EnchantDescriptions {
     private final Map<Class<?>, Method> methods = new ConcurrentHashMap<>();
     // one warning per enchant per load, so a broken description doesn't flood the log on every redraw
     private final Set<String> reported = ConcurrentHashMap.newKeySet();
+    // "key#level" pairs that threw, skipped until reload instead of failing again on every redraw
+    private final Set<String> failed = ConcurrentHashMap.newKeySet();
 
     public EnchantDescriptions(Logger log) {
         this.log = log;
@@ -41,11 +43,13 @@ public final class EnchantDescriptions {
     public void clear() {
         methods.clear();
         reported.clear();
+        failed.clear();
     }
 
     public List<String> describe(Enchantment enchantment, int level, Player player) {
         Method method = methods.computeIfAbsent(enchantment.getClass(), EnchantDescriptions::find);
-        if (method == NONE) {
+        String failure = enchantment.getKey() + "#" + level;
+        if (method == NONE || failed.contains(failure)) {
             return List.of();
         }
         try {
@@ -60,6 +64,7 @@ public final class EnchantDescriptions {
         } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
             // Only this enchant at this level goes without text. Every EcoEnchants enchant shares one
             // class, so marking the class would blank them all.
+            failed.add(failure);
             if (reported.add(enchantment.getKey().toString())) {
                 Throwable cause = e instanceof java.lang.reflect.InvocationTargetException ite && ite.getCause() != null
                         ? ite.getCause() : e;

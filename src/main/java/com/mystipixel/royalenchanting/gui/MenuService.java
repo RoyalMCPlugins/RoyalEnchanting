@@ -305,7 +305,7 @@ public final class MenuService {
         int power = TableService.bookshelfPower(menu.table(), settings.maxPower());
         LevelCheck.State state = table().state(player, settings, power);
         LevelCheck.Result result = LevelCheck.evaluate(level, option.currentLevel(), option.tableMax(),
-                settings.costs(), entry.requirement(), state, TableService.blocks(settings, menu.input(), option));
+                settings.costs(), entry.requirement(), state, TableService.blocks(menu.input(), option));
         if (!result.allowed()) {
             sendProblem(player, entry, result);
             fail(player);
@@ -494,7 +494,7 @@ public final class MenuService {
         contents[PREVIOUS] = button(Material.ARROW, "gui.back");
         int[] slots = levelSlots(option.tableMax());
         Map<Enchantment, Integer> replaces = TableService.conflicts(menu.input(), option.enchantment());
-        LevelCheck.Blocks blocks = TableService.blocks(settings, menu.input(), option);
+        LevelCheck.Blocks blocks = TableService.blocks(menu.input(), option);
         for (int i = 0; i < slots.length; i++) {
             int level = i + 1;
             LevelCheck.Result result = LevelCheck.evaluate(level, option.currentLevel(), option.tableMax(),
@@ -543,7 +543,11 @@ public final class MenuService {
         addRequirements(lore, entry, state);
         if (!header) {
             lore.add("");
-            lore.add(m.get(unlocked ? "gui.enchant.click" : "gui.enchant.click-locked"));
+            // nothing to do here: no level can be applied and there's nothing on the item to remove
+            LevelCheck.Blocks blocks = TableService.blocks(input, option);
+            boolean blocked = option.currentLevel() == 0 && (blocks.conflictAboveMax() || blocks.incompatible());
+            lore.add(m.get(!unlocked ? "gui.enchant.click-locked"
+                    : blocked ? "gui.enchant.click-blocked" : "gui.enchant.click"));
         }
         ItemStack icon = icon(unlocked ? Material.ENCHANTED_BOOK : Material.BOOK, name, lore);
         glint(icon, option.currentLevel() > 0);
@@ -584,7 +588,7 @@ public final class MenuService {
 
     // "Replaces Smite III", or "Blocked by Smite VII" when that one is above the table's max and stays put
     private void conflictLines(List<String> lore, Map<Enchantment, Integer> conflicts) {
-        Map<Enchantment, Integer> aboveMax = TableService.conflictsAboveMax(settings(), conflicts);
+        Map<Enchantment, Integer> aboveMax = TableService.conflictsAboveMax(conflicts);
         for (Map.Entry<Enchantment, Integer> conflict : conflicts.entrySet()) {
             String key = aboveMax.containsKey(conflict.getKey()) ? "gui.enchant.blocked-by" : "gui.enchant.replaces";
             lore.add(messages().get(key, "enchant", enchantName(conflict.getKey()),
