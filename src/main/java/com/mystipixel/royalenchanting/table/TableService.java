@@ -80,7 +80,14 @@ public final class TableService {
                 || type == Material.WRITTEN_BOOK || type == Material.KNOWLEDGE_BOOK;
     }
 
+    // enchant key -> highest level the table has paid rewards for on this item; kept through removes
+    private static final NamespacedKey REWARDED = new NamespacedKey("royalenchanting", "rewarded");
     private static final RoyalItemsCheck ROYALITEMS = new RoyalItemsCheck();
+
+    static {
+        // our own tag is on a book that came back out of a grindstone
+        ROYALITEMS.ignoreDataFrom(List.of(REWARDED.getNamespace()));
+    }
 
     /**
      * A plain book the table may turn into an enchanted one. Books that carry another plugin's data (a quest
@@ -90,13 +97,7 @@ public final class TableService {
         if (item == null || item.getType() != Material.BOOK) {
             return false;
         }
-        ItemStack bare = item;
-        if (item.getPersistentDataContainer().has(REWARDED)) {
-            // our own tag, on a book that came back out of a grindstone
-            bare = item.clone();
-            bare.editPersistentDataContainer(data -> data.remove(REWARDED));
-        }
-        return ROYALITEMS.isPlain(bare);
+        return ROYALITEMS.isPlain(item);
     }
 
     /** Every enchant registered on this server with its display name, sorted by key. */
@@ -231,9 +232,6 @@ public final class TableService {
         result.removeEnchantment(enchantment);
         return result;
     }
-
-    // enchant key -> highest level the table has paid rewards for on this item; kept through removes
-    private static final NamespacedKey REWARDED = new NamespacedKey("royalenchanting", "rewarded");
 
     /** The highest level of {@code enchant} this item has earned rewards for at the table, 0 if none. */
     public static int rewardedLevel(ItemStack item, NamespacedKey enchant) {
