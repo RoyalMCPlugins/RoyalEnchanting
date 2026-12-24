@@ -64,13 +64,18 @@ public final class MenuListener implements Listener {
             plugin.messages().send(player, "no-permission");
             return;
         }
+        if (plugin.isLocked()) {
+            plugin.messages().send(player, "table-unavailable");
+            return;
+        }
         menus.open(player, block);
     }
 
     // a vanilla enchanting screen reached any other way would hand out Fortune
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onVanillaOpen(InventoryOpenEvent event) {
-        if (event.getInventory().getType() == InventoryType.ENCHANTING && plugin.settings().blockVanillaTable()) {
+        if (event.getInventory().getType() == InventoryType.ENCHANTING
+                && (plugin.isLocked() || plugin.settings().blockVanillaTable())) {
             event.setCancelled(true);
         }
     }

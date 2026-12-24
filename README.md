@@ -166,6 +166,16 @@ default 5000, 0 to remove on the first click) and sounds. Every option is commen
 
 Every chat line and every name and lore line in the menu. `&` colour codes and `&#RRGGBB` hex.
 
+### Mistakes in a file
+
+A file with a YAML error never replaces working settings. On `/royalenchanting reload` that file keeps its last
+good copy, and you are told which file and line to fix. If `config.yml` or `enchants.yml` is broken when the
+server starts, enchanting tables stay shut (the vanilla screen included) until the file is fixed and reloaded.
+A broken `messages.yml` only means the plugin's own text is used.
+
+New settings are added to `config.yml` at startup after an update. The file from before is kept next to it as
+`config.yml.bak-<date>`.
+
 ## Commands
 
 ```text

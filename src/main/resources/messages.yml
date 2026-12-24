@@ -5,6 +5,7 @@ prefix: "&5Enchanting &8» &r"
 
 no-permission: "&cYou can't use enchanting tables."
 no-permission-admin: "&cYou don't have permission to do that."
+table-unavailable: "&cEnchanting is closed right now. Please tell the staff."
 usage: "&7Usage: &f/%label% reload"
 reloaded: "&aRoyalEnchanting reloaded: &f%enchants%&a enchants in the table."
 

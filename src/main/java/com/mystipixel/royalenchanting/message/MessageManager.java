@@ -1,11 +1,12 @@
 package com.mystipixel.royalenchanting.message;
 
+import com.mystipixel.royalcommon.config.BadYamlException;
+import com.mystipixel.royalcommon.config.ConfigFile;
 import com.mystipixel.royalenchanting.util.Text;
 import org.bukkit.command.CommandSender;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.plugin.java.JavaPlugin;
 
-import java.io.File;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
@@ -34,27 +35,38 @@ public final class MessageManager {
             "gui.level.cost", List.of("&7Cost", "&3%xp% Exp Levels", "&9%lapis% Lapis Lazuli"));
 
     private final JavaPlugin plugin;
+    private final ConfigFile file;
     private YamlConfiguration messages;
 
+    /** A broken file only costs the server's own wording, so the jar's text stands in until it is fixed. */
     public MessageManager(JavaPlugin plugin) {
         this.plugin = plugin;
-        reload();
+        this.file = ConfigFile.of(plugin, "messages.yml").build();
+        try {
+            file.load();
+            this.messages = file.yaml();
+        } catch (BadYamlException broken) {
+            plugin.getLogger().severe(broken.getMessage() + ". The plugin's own text is used until it is fixed.");
+            this.messages = shipped();
+        }
     }
 
-    public void reload() {
-        File file = new File(plugin.getDataFolder(), "messages.yml");
-        if (!file.exists()) {
-            plugin.saveResource("messages.yml", false);
+    /** False, with the reason sent to {@code sender}, when the file is broken: the text from before stays. */
+    public boolean reload(CommandSender sender) {
+        if (!ConfigFile.reloadAll(sender, file)) {
+            return false;
         }
-        YamlConfiguration loaded = YamlConfiguration.loadConfiguration(file);
+        this.messages = file.yaml();
+        return true;
+    }
+
+    private YamlConfiguration shipped() {
         try (InputStream in = plugin.getResource("messages.yml")) {
-            if (in != null) {
-                loaded.setDefaults(YamlConfiguration.loadConfiguration(new InputStreamReader(in, StandardCharsets.UTF_8)));
-            }
-        } catch (java.io.IOException ignored) {
-            // Defaults are a convenience; the server file alone still works.
+            return in == null ? new YamlConfiguration()
+                    : YamlConfiguration.loadConfiguration(new InputStreamReader(in, StandardCharsets.UTF_8));
+        } catch (java.io.IOException e) {
+            return new YamlConfiguration();
         }
-        this.messages = loaded;
     }
 
     /** One line, with {@code %key%} replacements given as alternating key/value pairs (keys without %). */

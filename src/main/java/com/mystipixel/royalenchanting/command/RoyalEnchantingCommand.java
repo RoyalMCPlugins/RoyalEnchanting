@@ -23,8 +23,11 @@ public final class RoyalEnchantingCommand implements TabExecutor {
             return true;
         }
         if (args.length == 1 && args[0].equalsIgnoreCase("reload")) {
-            plugin.reload();
-            plugin.messages().send(sender, "reloaded", "enchants", Integer.toString(plugin.settings().entries().size()));
+            // a file that failed has already been reported to the sender
+            if (plugin.reload(sender)) {
+                plugin.messages().send(sender, "reloaded", "enchants",
+                        Integer.toString(plugin.settings().entries().size()));
+            }
             return true;
         }
         plugin.messages().send(sender, "usage", "label", label);
