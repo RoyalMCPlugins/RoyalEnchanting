@@ -193,6 +193,14 @@ All optional; the plugin soft-depends on each.
 
 The startup log lists which integrations were found.
 
+### Events for other plugins
+
+`com.mystipixel.royalenchanting.api` has two cancellable events, fired on the main thread once every check
+has passed and before anything is charged: `RoyalEnchantApplyEvent` and `RoyalEnchantRemoveEvent`. Both give
+the player, copies of the item before and after, the enchant and its `enchants.yml` id, the level, the XP
+and lapis cost, and whether the table's rewards will be paid. Cancelling one charges nothing and leaves the
+item as it was. To count finished enchants, listen at `MONITOR` with `ignoreCancelled = true`.
+
 ---
 
 ## Building
