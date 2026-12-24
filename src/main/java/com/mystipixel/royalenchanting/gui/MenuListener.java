@@ -35,8 +35,9 @@ public final class MenuListener implements Listener {
         this.menus = menus;
     }
 
-    // HIGH, so protection plugins have already denied the interaction where the player may not use this table.
-    @EventHandler(priority = EventPriority.HIGH)
+    // HIGHEST, so every protection plugin (RoyalGarden's runs at HIGH) has already denied the interaction
+    // where the player may not use this table.
+    @EventHandler(priority = EventPriority.HIGHEST)
     public void onInteract(PlayerInteractEvent event) {
         if (event.getAction() != Action.RIGHT_CLICK_BLOCK) {
             return;
@@ -86,32 +87,76 @@ public final class MenuListener implements Listener {
         }
         Inventory clicked = event.getClickedInventory();
         ClickType click = event.getClick();
-        if (clicked != null && clicked.getHolder(false) instanceof EnchantMenu) {
-            event.setCancelled(true);
-            // Only plain and shift clicks act. A double-click arrives as LEFT, LEFT, DOUBLE_CLICK: the
-            // DOUBLE_CLICK (and every other click type) does nothing here, and the repeated LEFT on a
-            // level is dropped by MenuService's click cooldown.
-            if (click == ClickType.LEFT || click == ClickType.RIGHT) {
-                menus.clickTop(player, menu, event.getSlot(), false);
-            } else if (click == ClickType.SHIFT_LEFT || click == ClickType.SHIFT_RIGHT) {
-                menus.clickTop(player, menu, event.getSlot(), true);
+        // Another plugin already refused this click (RoyalJoin pins its items this way). Nothing may go
+        // into the table then, or the item would leave the inventory and come back out as a real drop.
+        // The buttons and taking the item back out still work.
+        boolean refusedElsewhere = event.isCancelled();
+        Where where = clicked == null ? Where.OUTSIDE
+                : clicked.getHolder(false) instanceof EnchantMenu ? Where.MENU : Where.OWN_INVENTORY;
+        switch (decide(where, click, refusedElsewhere)) {
+            case TOP_CLICK, TOP_SHIFT_CLICK -> {
+                event.setCancelled(true);
+                menus.clickTop(player, menu, event.getSlot(), click.isShiftClick(), !refusedElsewhere);
             }
-            return;
-        }
-        // Own inventory: shift-click moves one item in; double-click collect and hotbar swaps could pull
-        // items across the boundary, so they are blocked.
-        if (click == ClickType.SHIFT_LEFT || click == ClickType.SHIFT_RIGHT) {
-            event.setCancelled(true);
-            if (clicked != null) {
+            case INSERT -> {
+                event.setCancelled(true);
                 menus.insertFromInventory(player, menu, clicked, event.getSlot());
             }
-            return;
+            case REFUSE_INSERT -> {
+                event.setCancelled(true);
+                menus.refused(player);
+            }
+            case CANCEL -> event.setCancelled(true);
+            case ALLOW -> {
+                // Plain clicks in the player's own inventory are left alone: that's how items reach the
+                // cursor. Already cancelled stays cancelled.
+            }
         }
-        if (click == ClickType.DOUBLE_CLICK || click == ClickType.NUMBER_KEY || click == ClickType.SWAP_OFFHAND
-                || clicked == null) {
-            event.setCancelled(true);
+    }
+
+    /** Where the click landed: the menu, the player's own inventory below it, or outside the window. */
+    enum Where {
+        MENU,
+        OWN_INVENTORY,
+        OUTSIDE
+    }
+
+    /** What a click with the menu open does. */
+    enum Decision {
+        TOP_CLICK,
+        TOP_SHIFT_CLICK,
+        INSERT,
+        REFUSE_INSERT,
+        CANCEL,
+        ALLOW
+    }
+
+    /**
+     * Inside the menu only plain and shift clicks act. A double-click arrives as LEFT, LEFT, DOUBLE_CLICK:
+     * the DOUBLE_CLICK (and every other click type) does nothing, and the repeated LEFT on a level is
+     * dropped by MenuService's click cooldown. In the player's own inventory a shift-click moves one item
+     * in, while double-click collect and hotbar swaps could pull items across the boundary and are blocked.
+     */
+    static Decision decide(Where where, ClickType click, boolean refusedElsewhere) {
+        if (where == Where.OUTSIDE) {
+            return Decision.CANCEL;
         }
-        // Plain clicks in the player's own inventory are allowed: that's how items reach the cursor.
+        if (where == Where.MENU) {
+            if (click == ClickType.LEFT || click == ClickType.RIGHT) {
+                return Decision.TOP_CLICK;
+            }
+            if (click == ClickType.SHIFT_LEFT || click == ClickType.SHIFT_RIGHT) {
+                return Decision.TOP_SHIFT_CLICK;
+            }
+            return Decision.CANCEL;
+        }
+        if (click == ClickType.SHIFT_LEFT || click == ClickType.SHIFT_RIGHT) {
+            return refusedElsewhere ? Decision.REFUSE_INSERT : Decision.INSERT;
+        }
+        if (click == ClickType.DOUBLE_CLICK || click == ClickType.NUMBER_KEY || click == ClickType.SWAP_OFFHAND) {
+            return Decision.CANCEL;
+        }
+        return Decision.ALLOW;
     }
 
     @EventHandler(priority = EventPriority.HIGHEST)
@@ -145,8 +190,9 @@ public final class MenuListener implements Listener {
     }
 
     // MONITOR, once keepInventory is final. Dropped directly rather than via the drop list, which later
-    // listeners (graves, keep-inventory perks) may clear.
-    @EventHandler(priority = EventPriority.MONITOR)
+    // listeners (graves, keep-inventory perks) may clear. A death another plugin cancelled (duels, arenas)
+    // leaves the player alive with the menu open, so the item stays in it.
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onDeath(PlayerDeathEvent event) {
         Player player = event.getEntity();
         ItemStack item = menus.takeForDeath(player);

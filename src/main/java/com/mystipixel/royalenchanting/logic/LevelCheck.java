@@ -30,7 +30,16 @@ public final class LevelCheck {
         /** The item has a higher level of this enchant than the one clicked. */
         HIGHER_LEVEL,
         /** The item's level is above what the table offers (e.g. a VI from a book): hands off. */
-        ABOVE_TABLE_MAX
+        ABOVE_TABLE_MAX,
+        /** Applying would replace a conflicting enchant that is above the table's max: hands off that one too. */
+        CONFLICT_ABOVE_MAX,
+        /** The enchant can't join the item's others (an EcoEnchants type limit or a missing required enchant). */
+        INCOMPATIBLE
+    }
+
+    /** What stops an apply because of the item's other enchants, worked out once per item and enchant. */
+    public record Blocks(boolean conflictAboveMax, boolean incompatible) {
+        public static final Blocks NONE = new Blocks(false, false);
     }
 
     public record Result(int level, Action action, int xpCost, int lapisCost, Set<Problem> problems) {
@@ -58,6 +67,12 @@ public final class LevelCheck {
     // level is 1..tableMax; currentLevel is 0 when the item lacks the enchant
     public static Result evaluate(int level, int currentLevel, int tableMax, CostTable costs,
                                   Requirement requirement, State state) {
+        return evaluate(level, currentLevel, tableMax, costs, requirement, state, Blocks.NONE);
+    }
+
+    // blocks only stop an apply: removing the enchant never touches the item's others
+    public static Result evaluate(int level, int currentLevel, int tableMax, CostTable costs,
+                                  Requirement requirement, State state, Blocks blocks) {
         int xp = costs.xp(level);
         int lapis = costs.lapis(level);
         EnumSet<Problem> problems = EnumSet.noneOf(Problem.class);
@@ -70,6 +85,14 @@ public final class LevelCheck {
             action = Action.NONE;
         } else {
             action = level == currentLevel ? Action.REMOVE : Action.APPLY;
+        }
+        if (action == Action.APPLY) {
+            if (blocks.conflictAboveMax()) {
+                problems.add(Problem.CONFLICT_ABOVE_MAX);
+            }
+            if (blocks.incompatible()) {
+                problems.add(Problem.INCOMPATIBLE);
+            }
         }
         if (state.skillLevel() < requirement.skillLevel()) {
             problems.add(Problem.SKILL);

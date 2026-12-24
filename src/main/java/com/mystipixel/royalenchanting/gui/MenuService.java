@@ -150,9 +150,13 @@ public final class MenuService {
         guard.forget(player);
     }
 
-    void clickTop(Player player, EnchantMenu menu, int slot, boolean shift) {
+    /**
+     * A click in the menu. {@code mayInsert} is false when another plugin refused the click: the cursor's
+     * item then stays out of the table, while the buttons and taking the item out still work.
+     */
+    void clickTop(Player player, EnchantMenu menu, int slot, boolean shift, boolean mayInsert) {
         if (slot == INPUT) {
-            clickInput(player, menu, shift);
+            clickInput(player, menu, shift, mayInsert);
             return;
         }
         if (slot == CLOSE) {
@@ -192,7 +196,7 @@ public final class MenuService {
         }
     }
 
-    private void clickInput(Player player, EnchantMenu menu, boolean shift) {
+    private void clickInput(Player player, EnchantMenu menu, boolean shift, boolean mayInsert) {
         ItemStack cursor = player.getItemOnCursor();
         boolean cursorEmpty = cursor.getType().isAir();
         if (menu.hasInput()) {
@@ -205,6 +209,10 @@ public final class MenuService {
                 return;
             }
         } else if (!cursorEmpty) {
+            if (!mayInsert) {
+                refused(player);
+                return;
+            }
             if (TableService.isBook(cursor)) {
                 messages().send(player, "books-not-allowed");
                 fail(player);
@@ -226,6 +234,12 @@ public final class MenuService {
         menu.showList();
         menu.setPage(0);
         render(player, menu);
+        resync(player);
+    }
+
+    /** A move into the table that another plugin refused: nothing moves, the client is put right. */
+    void refused(Player player) {
+        fail(player);
         resync(player);
     }
 
@@ -291,7 +305,7 @@ public final class MenuService {
         int power = TableService.bookshelfPower(menu.table(), settings.maxPower());
         LevelCheck.State state = table().state(player, settings, power);
         LevelCheck.Result result = LevelCheck.evaluate(level, option.currentLevel(), option.tableMax(),
-                settings.costs(), entry.requirement(), state);
+                settings.costs(), entry.requirement(), state, TableService.blocks(settings, menu.input(), option));
         if (!result.allowed()) {
             sendProblem(player, entry, result);
             fail(player);
@@ -306,7 +320,7 @@ public final class MenuService {
                 settings.confirmRemoveMs())) {
             // removing costs the level's price: arm it, and wait for a deliberate second click
             messages().send(player, "confirm-remove", "enchant", shown, "xp", Integer.toString(result.xpCost()),
-                    "lapis", Integer.toString(result.lapisCost()));
+                    "lapis", Integer.toString(result.lapisCost()), "lapis_cost", lapisCost(result.lapisCost()));
             click(player);
             render(player, menu);
             return;
@@ -334,11 +348,17 @@ public final class MenuService {
         refund(player, settings, state.skillLevel(), result.xpCost(), result.lapisCost());
 
         messages().send(player, apply ? "applied" : "removed", "enchant", shown,
-                "xp", Integer.toString(result.xpCost()), "lapis", Integer.toString(result.lapisCost()));
+                "xp", Integer.toString(result.xpCost()), "lapis", Integer.toString(result.lapisCost()),
+                "lapis_cost", lapisCost(result.lapisCost()));
         sound(player, settings.sounds().success());
         plugin.rewards().reward(player, settings, new RewardService.Enchanting(apply ? "apply" : "remove",
                 entry.id(), entry.name(), level, result.xpCost(), result.lapisCost()), pays);
         render(player, menu);
+    }
+
+    // " and 3 Lapis Lazuli", or nothing when the level costs no lapis (the shipped config charges none)
+    private String lapisCost(int lapis) {
+        return lapis > 0 ? messages().get("lapis-cost", "lapis", Integer.toString(lapis)) : "";
     }
 
     // Reimbursement and Overcompensation perks: a chance, by Enchanting level, to get the cost back
@@ -364,6 +384,10 @@ public final class MenuService {
         var cost = plugin.settings().costs();
         if (problems.contains(LevelCheck.Problem.ABOVE_TABLE_MAX)) {
             messages().send(player, "fail-above-max");
+        } else if (problems.contains(LevelCheck.Problem.CONFLICT_ABOVE_MAX)) {
+            messages().send(player, "fail-conflict-above-max");
+        } else if (problems.contains(LevelCheck.Problem.INCOMPATIBLE)) {
+            messages().send(player, "fail-incompatible");
         } else if (problems.contains(LevelCheck.Problem.HIGHER_LEVEL)) {
             messages().send(player, "fail-higher-level");
         } else if (problems.contains(LevelCheck.Problem.SKILL)) {
@@ -470,10 +494,11 @@ public final class MenuService {
         contents[PREVIOUS] = button(Material.ARROW, "gui.back");
         int[] slots = levelSlots(option.tableMax());
         Map<Enchantment, Integer> replaces = TableService.conflicts(menu.input(), option.enchantment());
+        LevelCheck.Blocks blocks = TableService.blocks(settings, menu.input(), option);
         for (int i = 0; i < slots.length; i++) {
             int level = i + 1;
             LevelCheck.Result result = LevelCheck.evaluate(level, option.currentLevel(), option.tableMax(),
-                    settings.costs(), option.entry().requirement(), state);
+                    settings.costs(), option.entry().requirement(), state, blocks);
             boolean armed = result.allowed() && result.action() == LevelCheck.Action.REMOVE
                     && guard.isArmed(player.getUniqueId(), ClickGuard.target(option.entry().id(), level),
                     settings.confirmRemoveMs());
@@ -514,10 +539,7 @@ public final class MenuService {
             lore.add(m.get("gui.enchant.current-none"));
         }
         lore.add(m.get("gui.enchant.max-level", "max", Roman.of(option.tableMax())));
-        for (Map.Entry<Enchantment, Integer> conflict : TableService.conflicts(input, option.enchantment()).entrySet()) {
-            lore.add(m.get("gui.enchant.replaces", "enchant", enchantName(conflict.getKey()),
-                    "level", Roman.of(conflict.getValue())));
-        }
+        conflictLines(lore, TableService.conflicts(input, option.enchantment()));
         addRequirements(lore, entry, state);
         if (!header) {
             lore.add("");
@@ -542,11 +564,15 @@ public final class MenuService {
         }
         lore.addAll(m.list("gui.level.cost", "xp", Integer.toString(result.xpCost()),
                 "lapis", Integer.toString(result.lapisCost())));
-        if (result.action() == LevelCheck.Action.APPLY) {
-            for (Map.Entry<Enchantment, Integer> conflict : replaces.entrySet()) {
-                lore.add(m.get("gui.enchant.replaces", "enchant", enchantName(conflict.getKey()),
-                        "level", Roman.of(conflict.getValue())));
+        // a server list that names %lapis% itself already shows it
+        if (result.lapisCost() > 0 && !m.listUses("gui.level.cost", "lapis")) {
+            String lapisLine = m.get("gui.level.cost-lapis", "lapis", Integer.toString(result.lapisCost()));
+            if (!lapisLine.isBlank()) {
+                lore.add(lapisLine);
             }
+        }
+        if (result.action() == LevelCheck.Action.APPLY) {
+            conflictLines(lore, replaces);
         }
         addRequirements(lore, entry, state);
         lore.add("");
@@ -556,6 +582,16 @@ public final class MenuService {
         return icon;
     }
 
+    // "Replaces Smite III", or "Blocked by Smite VII" when that one is above the table's max and stays put
+    private void conflictLines(List<String> lore, Map<Enchantment, Integer> conflicts) {
+        Map<Enchantment, Integer> aboveMax = TableService.conflictsAboveMax(settings(), conflicts);
+        for (Map.Entry<Enchantment, Integer> conflict : conflicts.entrySet()) {
+            String key = aboveMax.containsKey(conflict.getKey()) ? "gui.enchant.blocked-by" : "gui.enchant.replaces";
+            lore.add(messages().get(key, "enchant", enchantName(conflict.getKey()),
+                    "level", Roman.of(conflict.getValue())));
+        }
+    }
+
     private static String statusKey(LevelCheck.Result result) {
         var problems = result.problems();
         if (problems.contains(LevelCheck.Problem.ABOVE_TABLE_MAX)) {
@@ -563,6 +599,12 @@ public final class MenuService {
         }
         if (problems.contains(LevelCheck.Problem.HIGHER_LEVEL)) {
             return "gui.level.status-higher-level";
+        }
+        if (problems.contains(LevelCheck.Problem.CONFLICT_ABOVE_MAX)) {
+            return "gui.level.status-conflict-above-max";
+        }
+        if (problems.contains(LevelCheck.Problem.INCOMPATIBLE)) {
+            return "gui.level.status-incompatible";
         }
         if (problems.contains(LevelCheck.Problem.SKILL) || problems.contains(LevelCheck.Problem.BOOKSHELF_POWER)) {
             return "gui.level.status-locked";
