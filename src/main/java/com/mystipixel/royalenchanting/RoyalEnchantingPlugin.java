@@ -35,7 +35,7 @@ public final class RoyalEnchantingPlugin extends JavaPlugin {
         this.hooks = new Hooks(getLogger());
         this.table = new TableService(getLogger(), hooks);
         this.rewards = new RewardService(getLogger(), hooks);
-        this.descriptions = new EnchantDescriptions();
+        this.descriptions = new EnchantDescriptions(getLogger());
         this.menus = new MenuService(this);
         loadSettings();
         hooks.detect();
@@ -64,6 +64,7 @@ public final class RoyalEnchantingPlugin extends JavaPlugin {
         hooks.detect();
         table.clearReports();
         rewards.clearReports();
+        descriptions.clear();
         menus.refreshAll();
     }
 

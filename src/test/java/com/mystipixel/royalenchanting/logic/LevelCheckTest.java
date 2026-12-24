@@ -116,4 +116,32 @@ class LevelCheckTest {
         assertEquals(LevelCheck.Action.REMOVE, remove.action());
         assertFalse(remove.allowed());
     }
+
+    @Test
+    void aConflictAboveTheTableMaxBlocksAnApply() {
+        LevelCheck.Result r = LevelCheck.evaluate(1, 0, 5, COSTS, FREE, rich(), new LevelCheck.Blocks(true, false));
+        assertFalse(r.allowed());
+        assertTrue(r.problems().contains(LevelCheck.Problem.CONFLICT_ABOVE_MAX));
+    }
+
+    @Test
+    void anIncompatibleEnchantBlocksAnApply() {
+        LevelCheck.Result r = LevelCheck.evaluate(2, 0, 5, COSTS, FREE, rich(), new LevelCheck.Blocks(false, true));
+        assertFalse(r.allowed());
+        assertTrue(r.problems().contains(LevelCheck.Problem.INCOMPATIBLE));
+    }
+
+    // removing touches nothing else on the item, so the item's other enchants never block it
+    @Test
+    void blocksNeverStopARemoval() {
+        LevelCheck.Result r = LevelCheck.evaluate(3, 3, 5, COSTS, FREE, rich(), new LevelCheck.Blocks(true, true));
+        assertEquals(LevelCheck.Action.REMOVE, r.action());
+        assertTrue(r.allowed());
+    }
+
+    @Test
+    void noBlocksIsTheOldEvaluate() {
+        assertEquals(LevelCheck.evaluate(4, 1, 5, COSTS, TIER_12_16, rich()),
+                LevelCheck.evaluate(4, 1, 5, COSTS, TIER_12_16, rich(), LevelCheck.Blocks.NONE));
+    }
 }

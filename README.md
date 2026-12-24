@@ -30,7 +30,11 @@ ones share one table. Part of the Royal plugin suite.
   A–Z → Z–A. The choice is remembered until you log out.
 - **Click an enchant** to see its levels, I up to the highest the table offers, each with its cost,
   requirements and what clicking it would do:
-  - a level above the item's current one **applies** it, replacing any conflicting enchant;
+  - a level above the item's current one **applies** it, replacing any conflicting enchant. A
+    conflicting enchant above its own max level (Smite VII from a boss book) is never replaced: the
+    level reads "Blocked by a higher enchantment!" instead;
+  - a level that can't join the item's other enchants (an EcoEnchants type limit, a missing required
+    enchant) reads "Can't be combined with this item!";
   - the level the item already has **removes** the enchant, for the same cost. Because that costs
     levels, the first click only arms it (the level reads "Click again to confirm removal!") and a
     second click on the same level within 5 seconds removes it (`click-protection.confirm-remove-ms`);
@@ -63,9 +67,11 @@ Power**. Every level of every enchant costs, by default:
 | XP levels | 5 | 10 | 15 | 20 | 30 |
 | Lapis Lazuli | 0 | 0 | 0 | 0 | 0 |
 
-Lapis is off in the shipped `config.yml` (`costs.lapis: [0, 0, 0, 0, 0]`). Set the list to charge it; a
-config with no `costs.lapis` key at all falls back to 1, 2, 3, 4, 5. Only plain lapis counts; custom
-items built on lapis (enchanted lapis) are never spent.
+Lapis is off in the shipped `config.yml` (`costs.lapis: [0, 0, 0, 0, 0]`). Set the list to charge it.
+A config with no `costs.lapis` key takes the plugin's own default, which is also no lapis; an explicitly
+empty list (`lapis: []`) charges 1, 2, 3, 4, 5. When lapis is
+charged, the level's cost, the applied and removed messages and the removal prompt all say how much.
+Only plain lapis counts; custom items built on lapis (enchanted lapis) are never spent.
 The table offers as many levels as the cost lists have entries, never more than the enchant's own
 max-level.
 

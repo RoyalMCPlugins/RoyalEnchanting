@@ -7,7 +7,10 @@ import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 
 /**
  * EcoEnchants descriptions for the GUI lore, via {@code EcoEnchantLike.getRawDescription(int, Player)}
@@ -25,11 +28,28 @@ public final class EnchantDescriptions {
         }
     }
 
+    private final Logger log;
     private final Map<Class<?>, Method> methods = new ConcurrentHashMap<>();
+    // one warning per enchant per load, so a broken description doesn't flood the log on every redraw
+    private final Set<String> reported = ConcurrentHashMap.newKeySet();
+    // "key#level" pairs that threw, skipped until reload instead of failing again on every redraw
+    private final Set<String> failed = ConcurrentHashMap.newKeySet();
+
+    public EnchantDescriptions(Logger log) {
+        this.log = log;
+    }
+
+    /** Looks the methods up again and reports failures afresh: called on reload. */
+    public void clear() {
+        methods.clear();
+        reported.clear();
+        failed.clear();
+    }
 
     public List<String> describe(Enchantment enchantment, int level, Player player) {
         Method method = methods.computeIfAbsent(enchantment.getClass(), EnchantDescriptions::find);
-        if (method == NONE) {
+        String failure = enchantment.getKey() + "#" + level;
+        if (method == NONE || failed.contains(failure)) {
             return List.of();
         }
         try {
@@ -42,7 +62,15 @@ public final class EnchantDescriptions {
                 return out;
             }
         } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
-            methods.put(enchantment.getClass(), NONE);
+            // Only this enchant at this level goes without text. Every EcoEnchants enchant shares one
+            // class, so marking the class would blank them all.
+            failed.add(failure);
+            if (reported.add(enchantment.getKey().toString())) {
+                Throwable cause = e instanceof java.lang.reflect.InvocationTargetException ite && ite.getCause() != null
+                        ? ite.getCause() : e;
+                log.log(Level.WARNING, "No description for " + enchantment.getKey() + " level " + level
+                        + ": " + cause, cause);
+            }
         }
         return List.of();
     }

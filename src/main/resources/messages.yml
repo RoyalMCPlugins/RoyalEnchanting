@@ -11,10 +11,12 @@ reloaded: "&aRoyalEnchanting reloaded: &f%enchants%&a enchants in the table."
 books-not-allowed: "&cBooks can't be enchanted at the table."
 item-dropped: "&eYour inventory was full, so your item was dropped at your feet."
 
-applied: "&aYou enchanted your item with &d%enchant%&a for &3%xp% Exp Levels&a."
-removed: "&aYou removed &d%enchant%&a from your item for &3%xp% Exp Levels&a and &9%lapis% Lapis Lazuli&a."
+# %lapis_cost% is lapis-cost below when the level costs lapis, and nothing when it doesn't.
+applied: "&aYou enchanted your item with &d%enchant%&a for &3%xp% Exp Levels%lapis_cost%&a."
+removed: "&aYou removed &d%enchant%&a from your item for &3%xp% Exp Levels%lapis_cost%&a."
+lapis-cost: "&7 and &9%lapis% Lapis Lazuli"
 
-confirm-remove: "&eClick &d%enchant%&e again to remove it for &3%xp% Exp Levels&e."
+confirm-remove: "&eClick &d%enchant%&e again to remove it for &3%xp% Exp Levels%lapis_cost%&e."
 fail-skill: "&cYou need &5Enchanting %required%&c for that enchantment."
 fail-bookshelf-power: "&cThis table needs &d%required% Bookshelf Power&c for that enchantment."
 fail-xp: "&cYou need &3%required% Exp Levels&c."
@@ -23,6 +25,7 @@ refund-lapis: "&aOvercompensation! &7You got your &9%lapis% Lapis Lazuli&7 back.
 fail-lapis: "&cYou need &9%required% Lapis Lazuli&c."
 fail-higher-level: "&cYour item already has a higher level of that enchantment."
 fail-above-max: "&cThat enchantment is above the table's maximum level and can't be changed here."
+fail-conflict-above-max: "&cThat would remove an enchantment above its maximum level, so it can't be done here."
 fail-incompatible: "&cThat enchantment can't be combined with your item's other enchantments."
 fail-not-applicable: "&cThat enchantment can't go on this item."
 
@@ -96,8 +99,10 @@ gui:
     current-none: "&8Not on this item"
     max-level: "&7Table max level: &f%max%"
     replaces: "&cReplaces %enchant% %level%"
+    blocked-by: "&cBlocked by %enchant% %level% &8(above max level)"
     click: "&eClick to view!"
     click-locked: "&cRequirements not met!"
+    click-blocked: "&cCan't go on this item right now!"
 
   requirements:
     header: "&7Requirements:"
@@ -113,6 +118,8 @@ gui:
     cost:
       - "&7Cost"
       - "&3%xp% Exp Levels"
+    # added under cost when the level costs lapis, unless your cost list above uses %lapis% itself
+    cost-lapis: "&9%lapis% Lapis Lazuli"
     status-apply: "&eClick to enchant!"
     status-remove: "&eClick to remove!"
     status-confirm-remove: "&c&lClick again to confirm removal!"
@@ -121,3 +128,5 @@ gui:
     status-locked: "&cRequirements not met!"
     status-higher-level: "&cYour item has a higher level!"
     status-above-max: "&cAbove the table's max level!"
+    status-conflict-above-max: "&cBlocked by a higher enchantment!"
+    status-incompatible: "&cCan't be combined with this item!"
