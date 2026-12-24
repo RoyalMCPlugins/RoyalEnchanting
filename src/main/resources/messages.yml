@@ -5,10 +5,21 @@ prefix: "&5Enchanting &8» &r"
 
 no-permission: "&cYou can't use enchanting tables."
 no-permission-admin: "&cYou don't have permission to do that."
-usage: "&7Usage: &f/%label% reload"
+table-unavailable: "&cEnchanting is closed right now. Please tell the staff."
+usage: "&7Usage: &f/%label% reload&7, &f/%label% import&7 or &f/%label% open <player> [power]"
+open-not-found: "&cNo player called &f%player%&c is online."
+open-bad-power: "&f%power%&c is not a Bookshelf Power. Use a whole number, 0 or higher."
+open-no-permission: "&f%player%&c isn't allowed to use enchanting tables."
+open-dead: "&f%player%&c is dead right now."
+opened: "&aOpened the enchanting menu for &f%player%&a with &d%power% Bookshelf Power&a."
+import-none: "&aNothing to add: every enchant on this server is already in enchants.yml."
+import-done: "&aAdded &f%count%&a enchants to enchants.yml, switched off. Set their requirements, remove 'enabled: false', then reload."
+import-failed: "&cenchants.yml was not changed: %reason%"
 reloaded: "&aRoyalEnchanting reloaded: &f%enchants%&a enchants in the table."
 
 books-not-allowed: "&cBooks can't be enchanted at the table."
+# with books.enabled in config.yml
+books-plain-only: "&cOnly plain books can be enchanted at the table."
 item-dropped: "&eYour inventory was full, so your item was dropped at your feet."
 
 # %lapis_cost% is lapis-cost below when the level costs lapis, and nothing when it doesn't.
@@ -51,6 +62,11 @@ gui:
     lore:
       - "&7This item can't be enchanted"
       - "&7at the table."
+  book-done:
+    name: "&aBook Enchanted"
+    lore:
+      - "&7Take your book out, then add it"
+      - "&7to an item in an anvil."
   bookshelf:
     name: "&dBookshelf Power"
     lore:

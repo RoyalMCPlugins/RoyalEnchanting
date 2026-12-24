@@ -22,7 +22,8 @@ public final class EnchantMenu implements InventoryHolder {
     }
 
     private final UUID owner;
-    private final Block table;
+    private final Block table; // null when opened without one
+    private final int fixedPower;
     private Inventory inventory;
     private ItemStack input;
     private View view = View.LIST;
@@ -33,10 +34,13 @@ public final class EnchantMenu implements InventoryHolder {
     final Map<Integer, String> entrySlots = new HashMap<>();
     final Map<Integer, Integer> levelSlots = new HashMap<>();
     boolean hasNextPage;
+    // "<entry id>#<level>" -> its description, kept until the menu closes or the plugin reloads
+    final Map<String, java.util.List<String>> descriptions = new HashMap<>();
 
-    EnchantMenu(UUID owner, Block table, SortMode sort) {
+    EnchantMenu(UUID owner, Block table, int fixedPower, SortMode sort) {
         this.owner = owner;
         this.table = table;
+        this.fixedPower = fixedPower;
         this.sort = sort;
     }
 
@@ -53,8 +57,14 @@ public final class EnchantMenu implements InventoryHolder {
         return owner;
     }
 
+    /** The enchanting table, or null for a menu opened by command. */
     public Block table() {
         return table;
+    }
+
+    /** The Bookshelf Power of a menu without a table. */
+    public int fixedPower() {
+        return fixedPower;
     }
 
     public ItemStack input() {

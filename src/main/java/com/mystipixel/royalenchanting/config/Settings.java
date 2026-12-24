@@ -45,6 +45,7 @@ public final class Settings {
     private final String skillPlaceholder;
     private final boolean blockVanillaTable;
     private final boolean showDescriptions;
+    private final boolean booksEnabled;
     private final SkillReward skillReward;
     private final JobReward jobReward;
     private final List<String> commands;
@@ -54,6 +55,7 @@ public final class Settings {
     private final long clickCooldownMs;
     private final long confirmRemoveMs;
     private final Map<String, TableEntry> entries;
+    private final Set<NamespacedKey> blocked;
 
     public Settings(FileConfiguration config, YamlConfiguration enchants, Logger log) {
         this.maxPower = Math.max(0, config.getInt("bookshelf-power.max", 20));
@@ -79,6 +81,7 @@ public final class Settings {
         this.skillPlaceholder = config.getString("skill.placeholder", "%ecoskills_enchanting%");
         this.blockVanillaTable = config.getBoolean("block-vanilla-table", true);
         this.showDescriptions = config.getBoolean("gui.show-descriptions", true);
+        this.booksEnabled = config.getBoolean("books.enabled", false);
         this.skillReward = new SkillReward(
                 config.getBoolean("rewards.skill-xp.enabled", true),
                 config.getString("rewards.skill-xp.skill", "enchanting"),
@@ -108,11 +111,12 @@ public final class Settings {
                 blocked.add(key);
             }
         }
-        this.entries = Collections.unmodifiableMap(parseEntries(enchants, blocked, log));
+        this.blocked = Set.copyOf(blocked);
+        this.entries = Collections.unmodifiableMap(parseEntries(enchants, blocked, costs, log));
     }
 
     private static Map<String, TableEntry> parseEntries(YamlConfiguration file, Set<NamespacedKey> blocked,
-                                                        Logger log) {
+                                                        CostTable shared, Logger log) {
         Map<String, TableEntry> out = new LinkedHashMap<>();
         ConfigurationSection section = file.getConfigurationSection("enchants");
         if (section == null) {
@@ -136,8 +140,66 @@ public final class Settings {
             LevelCheck.Requirement requirement = new LevelCheck.Requirement(
                     Math.max(0, e.getInt("skill-level", 0)),
                     Math.max(0, e.getInt("bookshelf-power", 0)));
+            CostTable costs = ownCosts(e, shared);
+            if (costs == null) {
+                // never offered at a guessed price
+                log.warning("enchants.yml: the costs of '" + id + "' must be xp-levels and lapis, as lists of whole"
+                        + " numbers; it is not offered until they are fixed.");
+                continue;
+            }
             String name = e.getString("name", prettify(key.getKey()));
-            out.put(id, new TableEntry(id, key, name, requirement, Math.max(0, e.getInt("max-level", 0))));
+            out.put(id, new TableEntry(id, key, name, requirement, Math.max(0, e.getInt("max-level", 0)), costs));
+        }
+        return out;
+    }
+
+    private static final Set<String> COST_KEYS = Set.of("xp-levels", "lapis");
+
+    /** The entry's own prices, {@code shared} without any, or null when they can't be read. */
+    private static CostTable ownCosts(ConfigurationSection entry, CostTable shared) {
+        if (!entry.contains("costs")) {
+            return shared;
+        }
+        ConfigurationSection own = entry.getConfigurationSection("costs");
+        // a misspelt key would otherwise mean the shared price, without a word
+        if (own == null || own.getKeys(false).isEmpty() || !COST_KEYS.containsAll(own.getKeys(false))) {
+            return null;
+        }
+        List<Integer> xp = own.contains("xp-levels") ? wholeNumbers(own, "xp-levels") : shared.xpLevels();
+        List<Integer> lapis = own.contains("lapis") ? wholeNumbers(own, "lapis") : shared.lapis();
+        if (xp == null || lapis == null) {
+            return null;
+        }
+        // with only one of the two set, the shared list's last price covers the extra levels
+        if (!own.contains("lapis")) {
+            lapis = extended(lapis, xp.size());
+        }
+        if (!own.contains("xp-levels")) {
+            xp = extended(xp, lapis.size());
+        }
+        return new CostTable(xp.subList(0, Math.min(xp.size(), MAX_LEVELS)),
+                lapis.subList(0, Math.min(lapis.size(), MAX_LEVELS)));
+    }
+
+    private static List<Integer> wholeNumbers(ConfigurationSection section, String path) {
+        List<?> raw = section.getList(path);
+        if (raw == null || raw.isEmpty()) {
+            return null;
+        }
+        List<Integer> out = new ArrayList<>();
+        for (Object value : raw) {
+            if (!(value instanceof Integer number) || number < 0) {
+                return null;
+            }
+            out.add(number);
+        }
+        return out;
+    }
+
+    private static List<Integer> extended(List<Integer> values, int size) {
+        List<Integer> out = new ArrayList<>(values);
+        while (out.size() < size) {
+            out.add(values.getLast());
         }
         return out;
     }
@@ -169,6 +231,12 @@ public final class Settings {
         return maxPower;
     }
 
+    /** Enchants never offered: {@link #ALWAYS_BLOCKED} and config.yml's own list. */
+    public Set<NamespacedKey> blocked() {
+        return blocked;
+    }
+
+    /** What a level costs for an enchant without its own prices. */
     public CostTable costs() {
         return costs;
     }
@@ -187,6 +255,11 @@ public final class Settings {
 
     public boolean showDescriptions() {
         return showDescriptions;
+    }
+
+    /** Whether a plain book can be made into an enchanted book at the table. */
+    public boolean booksEnabled() {
+        return booksEnabled;
     }
 
     private static com.mystipixel.royalenchanting.logic.Refund refund(FileConfiguration config, String path,

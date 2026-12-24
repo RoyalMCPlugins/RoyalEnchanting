@@ -120,4 +120,45 @@ class SettingsTest {
         assertEquals(0, off.clickCooldownMs());
         assertEquals(0, off.confirmRemoveMs());
     }
+
+    private static Map<String, TableEntry> entriesOf(String enchants) throws Exception {
+        YamlConfiguration yaml = new YamlConfiguration();
+        yaml.loadFromString(enchants);
+        return new Settings(resource("config.yml"), yaml, LOG).entries();
+    }
+
+    @Test
+    void anEnchantCanHaveItsOwnCosts() throws Exception {
+        Map<String, TableEntry> entries = entriesOf("""
+                enchants:
+                  plain: {skill-level: 0}
+                  own: {costs: {xp-levels: [30, 40], lapis: [3, 4]}}
+                  long: {costs: {xp-levels: [1, 2, 3, 4, 5, 6, 7]}}
+                  lapis_only: {costs: {lapis: [1, 1, 1, 1, 1, 1]}}
+                """);
+        assertEquals(List.of(5, 10, 15, 20, 30), entries.get("plain").costs().xpLevels());
+        assertEquals(List.of(30, 40), entries.get("own").costs().xpLevels());
+        assertEquals(List.of(3, 4), entries.get("own").costs().lapis());
+        assertEquals(2, entries.get("own").costs().tableMax(5, 0));
+        // the shared lapis list is stretched over the extra levels
+        assertEquals(7, entries.get("long").costs().tableMax(10, 0));
+        assertEquals(0, entries.get("long").costs().lapis(7));
+        assertEquals(30, entries.get("lapis_only").costs().xp(6));
+    }
+
+    @Test
+    void anEnchantWithUnreadableCostsIsNotOffered() throws Exception {
+        Map<String, TableEntry> entries = entriesOf("""
+                enchants:
+                  fine: {skill-level: 0}
+                  a: {costs: 30}
+                  b: {costs: {xp-levels: 30}}
+                  c: {costs: {xp-levels: [30, "40 levels"]}}
+                  d: {costs: {xp-levels: [-5]}}
+                  e: {costs: {lapis: []}}
+                  f: {costs: {xp-level: [90]}}
+                  g: {costs: {}}
+                """);
+        assertEquals(List.of("fine"), List.copyOf(entries.keySet()));
+    }
 }
