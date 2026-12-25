@@ -10,7 +10,9 @@ import com.mystipixel.royalenchanting.config.Settings;
 import com.mystipixel.royalenchanting.gui.MenuListener;
 import com.mystipixel.royalenchanting.gui.MenuService;
 import com.mystipixel.royalenchanting.hook.EnchantDescriptions;
+import com.mystipixel.royalenchanting.hook.HolderRefresh;
 import com.mystipixel.royalenchanting.hook.Hooks;
+import com.mystipixel.royalenchanting.hook.QuestHook;
 import com.mystipixel.royalenchanting.message.MessageManager;
 import com.mystipixel.royalenchanting.reward.RewardService;
 import com.mystipixel.royalenchanting.table.TableService;
@@ -33,6 +35,8 @@ public final class RoyalEnchantingPlugin extends JavaPlugin {
     private RewardService rewards;
     private EnchantDescriptions descriptions;
     private MenuService menus;
+    private QuestHook quests;
+    private HolderRefresh holderRefresh;
 
     @Override
     public void onEnable() {
@@ -45,6 +49,8 @@ public final class RoyalEnchantingPlugin extends JavaPlugin {
         this.table = new TableService(getLogger(), hooks);
         this.rewards = new RewardService(getLogger(), hooks);
         this.descriptions = new EnchantDescriptions(getLogger());
+        this.quests = new QuestHook(this);
+        this.holderRefresh = new HolderRefresh(getLogger());
         this.menus = new MenuService(this);
         try {
             config.load();
@@ -56,6 +62,8 @@ public final class RoyalEnchantingPlugin extends JavaPlugin {
             lock.lock(broken.getMessage());
         }
         hooks.detect();
+        // once every plugin is up: libreforge comes with whichever Eco plugin loads first
+        getServer().getScheduler().runTask(this, quests::detect);
 
         getServer().getPluginManager().registerEvents(new MenuListener(this, menus), this);
         PluginCommand command = getCommand("royalenchanting");
@@ -91,6 +99,7 @@ public final class RoyalEnchantingPlugin extends JavaPlugin {
         readSettings();
         lock.unlock();
         hooks.detect();
+        quests.detect();
         table.clearReports();
         rewards.clearReports();
         descriptions.clear();
@@ -143,6 +152,14 @@ public final class RoyalEnchantingPlugin extends JavaPlugin {
 
     public MenuService menus() {
         return menus;
+    }
+
+    public QuestHook quests() {
+        return quests;
+    }
+
+    public HolderRefresh holderRefresh() {
+        return holderRefresh;
     }
 
     public EnchantDescriptions descriptions() {

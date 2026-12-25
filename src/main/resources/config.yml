@@ -20,13 +20,14 @@ skill:
   # Used only when the EcoSkills API can't be reached.
   placeholder: "%ecoskills_enchanting%"
 
-# The vanilla EnchantItemEvent never fires for this table, so EcoSkills' and EcoJobs' own enchant_item
-# triggers don't either; these rewards stand in for them. Given when an apply raises an enchant above
+# EcoSkills' and EcoJobs' own enchant_item triggers don't pay for this table; these rewards stand in for
+# them. Given when an apply raises an enchant above
 # the highest level the item has already been paid for, so removing and re-applying earns nothing.
 # Removing never pays. Formulas are arithmetic (+ - * / ^, parentheses, min/max/floor/ceil/round/sqrt/abs) with
 # these placeholders, plus any PlaceholderAPI placeholder:
 #   %levels%         XP levels spent        %lapis%          lapis spent
 #   %enchant_level%  the level clicked      %job_level%      the player's level in the job below
+#   %xp_points%      those levels in XP points: 5 levels are 55 points at level 5, 485 at level 30
 rewards:
   skill-xp:
     enabled: true
@@ -40,15 +41,15 @@ rewards:
     # Only pay players who have the job active, as the job itself does.
     require-active: true
     # Coins, through Vault.
-    money: "%levels% * %job_level% * 0.5"
+    money: "min(%xp_points% * 0.01, %levels% * 0.5) * %job_level%"
     # Job XP. The enchanter job levels up from enchanting, and without this it never would.
     xp: "%levels% * 0.5"
     # Used only when the EcoJobs API can't be reached.
     level-placeholder: "%ecojobs_enchanter_level%"
   # Extra console commands, run after every apply and remove, paid or not (%skill_xp%, %job_money% and
   # %job_xp% are 0 when nothing was paid). Placeholders: %player%, %uuid%, %action%
-  # (apply/remove), %enchant% (id), %enchant_name%, %enchant_level%, %levels%, %lapis%, %job_level%,
-  # %skill_xp%, %job_money%, %job_xp%, and PlaceholderAPI.
+  # (apply/remove), %enchant% (id), %enchant_name%, %enchant_level%, %levels%, %xp_points%, %lapis%,
+  # %job_level%, %skill_xp%, %job_money%, %job_xp%, and PlaceholderAPI.
   commands: []
 
 # A chance to get an enchant's cost back, by Enchanting level (%skill%). These replace EcoSkills'
@@ -64,8 +65,20 @@ refunds:
     chance: "(%skill% - 19) * 0.75"    # Overcompensation: 0.75% per level from Enchanting 20
 
 # Extra enchants never to offer, whatever enchants.yml says. Fortune, Looting and Luck of the Sea are
-# always blocked and need not be listed.
+# blocked without being listed here.
 blocked-enchants: []
+
+# Fortune, Looting and Luck of the Sea stay off the table unless you name them here, for example
+# [fortune, looting, luck_of_the_sea]. Each one also needs its entry in enchants.yml.
+unblock-enchants: []
+
+# "Enchant an item" tasks of quest plugins count enchants from this table. Only an enchant that earns
+# rewards counts, so taking one off and putting it back doesn't.
+quests:
+  count-enchants: true
+  # EcoQuests, EcoBattlepass and other plugins on libreforge count by themselves. Add other quest plugins that
+  # have such a task here, by the name /plugins shows.
+  plugins: [Quests, BeautyQuests, BetonQuest]
 
 # Plain books at the table. true: a book takes any enchant in enchants.yml, for the same requirements, costs
 # and rewards as an item, and comes out as an enchanted book for the anvil. false: books are refused.

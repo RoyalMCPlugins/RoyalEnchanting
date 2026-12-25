@@ -17,13 +17,13 @@ import java.util.Set;
 import java.util.logging.Logger;
 
 /**
- * Pays out for an apply. EnchantItemEvent never fires for this table, so EcoSkills' and EcoJobs' own
- * {@code enchant_item} triggers don't either; this stands in for them.
+ * Pays out for an apply, in place of EcoSkills' and EcoJobs' own {@code enchant_item} triggers, which don't pay
+ * for this table (see {@link com.mystipixel.royalenchanting.hook.QuestHook}).
  */
 public final class RewardService {
 
     public record Enchanting(String action, String enchantId, String enchantName, int enchantLevel,
-                             int levelsSpent, int lapisSpent) {
+                             int levelsSpent, long xpPointsSpent, int lapisSpent) {
     }
 
     private static final java.util.regex.Pattern FIRST_INT = java.util.regex.Pattern.compile("-?\\d+");
@@ -50,6 +50,7 @@ public final class RewardService {
         values.put("enchant_name", what.enchantName());
         values.put("enchant_level", Integer.toString(what.enchantLevel()));
         values.put("levels", Integer.toString(what.levelsSpent()));
+        values.put("xp_points", Long.toString(what.xpPointsSpent()));
         values.put("lapis", Integer.toString(what.lapisSpent()));
         values.put("job_level", Integer.toString(jobLevel(player, settings.jobReward()).orElse(0)));
 

@@ -13,6 +13,7 @@ import io.papermc.paper.registry.RegistryKey;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.TranslatableComponent;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
+import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.Registry;
@@ -64,14 +65,9 @@ public final class TableService {
     }
 
     /** Looked up on every use: an EcoEnchants reload re-registers its enchants. */
-    public Enchantment resolve(TableEntry entry) {
+    private static Enchantment resolve(TableEntry entry) {
         Registry<Enchantment> registry = RegistryAccess.registryAccess().getRegistry(RegistryKey.ENCHANTMENT);
-        Enchantment enchantment = registry.get(entry.key());
-        if (enchantment == null && missingReported.add(entry.id())) {
-            log.warning("enchants.yml: no enchantment is registered as " + entry.key()
-                    + " (is EcoEnchants loaded and the id right?); '" + entry.id() + "' is not offered.");
-        }
-        return enchantment;
+        return registry.get(entry.key());
     }
 
     public static boolean isBook(ItemStack item) {
@@ -125,11 +121,12 @@ public final class TableService {
             return out;
         }
         ItemStack bare = stripped(item);
+        List<TableEntry> missing = new ArrayList<>();
         for (TableEntry entry : settings.entries().values()) {
-            if (Settings.ALWAYS_BLOCKED.contains(entry.key())) {
-                continue;
-            }
             Enchantment enchantment = resolve(entry);
+            if (enchantment == null && missingReported.add(entry.id())) {
+                missing.add(entry);
+            }
             // a book takes every enchant the table offers
             if (enchantment == null || (!book && !enchantment.canEnchantItem(bare))) {
                 continue;
@@ -140,7 +137,24 @@ public final class TableService {
             }
             out.add(new Option(entry, enchantment, tableMax, item.getEnchantmentLevel(enchantment)));
         }
+        reportMissing(missing);
         return out;
+    }
+
+    private void reportMissing(List<TableEntry> missing) {
+        if (missing.isEmpty()) {
+            return;
+        }
+        if (!Bukkit.getPluginManager().isPluginEnabled("EcoEnchants")) {
+            // most of the shipped enchants.yml, on a server that never had EcoEnchants
+            log.info("EcoEnchants is not installed, so " + missing.size() + " enchants from enchants.yml are not"
+                    + " offered: " + String.join(", ", missing.stream().map(TableEntry::id).toList()) + ".");
+            return;
+        }
+        for (TableEntry entry : missing) {
+            log.warning("enchants.yml: no enchantment is registered as " + entry.key()
+                    + " (is the id right?); '" + entry.id() + "' is not offered.");
+        }
     }
 
     // one of the item with every enchant taken off: "does this enchant fit this item at all"
