@@ -62,7 +62,7 @@ class EnchantImportTest {
                 """;
         File file = file(before);
         List<String> added = EnchantImport.run(file, found("minecraft:sharpness", "minecraft:smite",
-                "minecraft:fortune", "minecraft:mending", "other:sharpness", "other:a.b"), Settings.ALWAYS_BLOCKED);
+                "minecraft:fortune", "minecraft:mending", "other:sharpness", "other:a.b"), Settings.BLOCKED_BY_DEFAULT);
         assertEquals(List.of("mending", "other_sharpness", "a_b"), added);
 
         String text = Files.readString(file.toPath());

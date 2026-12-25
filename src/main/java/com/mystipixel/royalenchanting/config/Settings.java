@@ -20,11 +20,15 @@ import java.util.logging.Logger;
 /** config.yml and enchants.yml, parsed once per load/reload. */
 public final class Settings {
 
-    /** Never offered, whatever enchants.yml says: the server's stat enchants replace them. */
-    public static final Set<NamespacedKey> ALWAYS_BLOCKED = Set.of(
+    /** Never offered unless {@code unblock-enchants} in config.yml names them. */
+    public static final Set<NamespacedKey> BLOCKED_BY_DEFAULT = Set.of(
             NamespacedKey.minecraft("fortune"),
             NamespacedKey.minecraft("looting"),
             NamespacedKey.minecraft("luck_of_the_sea"));
+
+    /** The shipped {@code rewards.job.money}, and the one shipped up to 2026.52.0. */
+    public static final String JOB_MONEY = "min(%xp_points% * 0.01, %levels% * 0.5) * %job_level%";
+    static final String JOB_MONEY_BEFORE = "%levels% * %job_level% * 0.5";
 
     /** Levels the level view has room for (two rows of five). */
     public static final int MAX_LEVELS = 10;
@@ -56,6 +60,8 @@ public final class Settings {
     private final long confirmRemoveMs;
     private final Map<String, TableEntry> entries;
     private final Set<NamespacedKey> blocked;
+    private final boolean countForQuests;
+    private final List<String> questPlugins;
 
     public Settings(FileConfiguration config, YamlConfiguration enchants, Logger log) {
         this.maxPower = Math.max(0, config.getInt("bookshelf-power.max", 20));
@@ -92,8 +98,12 @@ public final class Settings {
                 config.getString("rewards.job.id", "enchanter"),
                 config.getBoolean("rewards.job.require-active", true),
                 config.getString("rewards.job.level-placeholder", "%ecojobs_enchanter_level%"),
-                config.getString("rewards.job.money", "%levels% * %job_level% * 0.5"),
+                config.getString("rewards.job.money", JOB_MONEY),
                 config.getString("rewards.job.xp", "%levels% * 0.5"));
+        if (JOB_MONEY_BEFORE.equals(jobReward.money())) {
+            log.info("rewards.job.money in config.yml is the default from an older version and is still used. The"
+                    + " current default is: " + JOB_MONEY);
+        }
         this.commands = List.copyOf(config.getStringList("rewards.commands"));
         this.xpRefund = refund(config, "refunds.xp", 10, "(%skill% - 9) * 0.5");
         this.lapisRefund = refund(config, "refunds.lapis", 20, "(%skill% - 19) * 0.75");
@@ -104,13 +114,22 @@ public final class Settings {
         this.clickCooldownMs = Math.max(0, Math.min(5000, config.getLong("click-protection.cooldown-ms", 400)));
         this.confirmRemoveMs = Math.max(0, Math.min(60000, config.getLong("click-protection.confirm-remove-ms", 5000)));
 
-        Set<NamespacedKey> blocked = new HashSet<>(ALWAYS_BLOCKED);
+        Set<NamespacedKey> blocked = new HashSet<>(BLOCKED_BY_DEFAULT);
+        for (String id : config.getStringList("unblock-enchants")) {
+            if (!blocked.remove(key(id))) {
+                log.warning("config.yml: unblock-enchants only takes fortune, looting and luck_of_the_sea; '" + id
+                        + "' is ignored.");
+            }
+        }
         for (String id : config.getStringList("blocked-enchants")) {
             NamespacedKey key = key(id);
             if (key != null) {
                 blocked.add(key);
             }
         }
+        this.countForQuests = config.getBoolean("quests.count-enchants", true);
+        this.questPlugins = config.isList("quests.plugins") ? List.copyOf(config.getStringList("quests.plugins"))
+                : List.of("Quests", "BeautyQuests", "BetonQuest");
         this.blocked = Set.copyOf(blocked);
         this.entries = Collections.unmodifiableMap(parseEntries(enchants, blocked, costs, log));
     }
@@ -134,7 +153,8 @@ public final class Settings {
                 continue;
             }
             if (blocked.contains(key)) {
-                log.warning("enchants.yml: '" + id + "' is blocked from the table and is not offered.");
+                log.warning("enchants.yml: '" + id + "' is blocked from the table and is not offered"
+                        + (BLOCKED_BY_DEFAULT.contains(key) ? " (see unblock-enchants in config.yml)." : "."));
                 continue;
             }
             LevelCheck.Requirement requirement = new LevelCheck.Requirement(
@@ -231,9 +251,19 @@ public final class Settings {
         return maxPower;
     }
 
-    /** Enchants never offered: {@link #ALWAYS_BLOCKED} and config.yml's own list. */
+    /** Enchants never offered: {@link #BLOCKED_BY_DEFAULT} without the unblocked ones, and config.yml's own list. */
     public Set<NamespacedKey> blocked() {
         return blocked;
+    }
+
+    /** Whether an enchant at the table counts for "enchant an item" tasks. */
+    public boolean countForQuests() {
+        return countForQuests;
+    }
+
+    /** Quest plugins that are told about an enchant through EnchantItemEvent. */
+    public List<String> questPlugins() {
+        return questPlugins;
     }
 
     /** What a level costs for an enchant without its own prices. */

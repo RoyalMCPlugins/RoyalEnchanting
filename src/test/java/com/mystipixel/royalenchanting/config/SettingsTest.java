@@ -74,12 +74,29 @@ class SettingsTest {
         assertEquals("enchanting", s.skillId());
         assertEquals("3.5 * %levels% ^ 1.5", s.skillReward().amount());
         assertEquals("enchanter", s.jobReward().job());
-        assertEquals("%levels% * %job_level% * 0.5", s.jobReward().money());
+        assertEquals(Settings.JOB_MONEY, s.jobReward().money());
+        assertTrue(s.countForQuests());
+        assertEquals(List.of("Quests", "BeautyQuests", "BetonQuest"), s.questPlugins());
         assertTrue(s.jobReward().requireActive());
     }
 
     @Test
-    void fortuneLootingAndLuckOfTheSeaAreNeverOffered() {
+    void namedOnesOfTheThreeAreOffered() {
+        YamlConfiguration enchants = new YamlConfiguration();
+        for (String id : List.of("fortune", "looting", "luck_of_the_sea", "mending")) {
+            enchants.set("enchants." + id + ".skill-level", 0);
+        }
+        YamlConfiguration config = resource("config.yml");
+        config.set("unblock-enchants", List.of("Fortune", "minecraft:looting", "mending"));
+        config.set("blocked-enchants", List.of("looting", "mending"));
+        Settings s = new Settings(config, enchants, LOG);
+        // blocked-enchants wins, and unblocking works on nothing but the three
+        assertEquals(List.of("fortune"), List.copyOf(s.entries().keySet()));
+        assertFalse(s.blocked().contains(NamespacedKey.minecraft("fortune")));
+    }
+
+    @Test
+    void fortuneLootingAndLuckOfTheSeaAreNotOfferedByDefault() {
         YamlConfiguration enchants = new YamlConfiguration();
         enchants.set("enchants.fortune.skill-level", 0);
         enchants.set("enchants.looting.skill-level", 0);
