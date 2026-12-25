@@ -147,7 +147,7 @@ public final class TableService {
         }
         if (!Bukkit.getPluginManager().isPluginEnabled("EcoEnchants")) {
             // most of the shipped enchants.yml, on a server that never had EcoEnchants
-            log.info("EcoEnchants is not installed, so " + missing.size() + " enchants from enchants.yml are not"
+            log.info("EcoEnchants is not installed or not enabled, so " + missing.size() + " enchants from enchants.yml are not"
                     + " offered: " + String.join(", ", missing.stream().map(TableEntry::id).toList()) + ".");
             return;
         }

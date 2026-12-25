@@ -224,7 +224,7 @@ public final class MenuListener implements Listener {
         if (event.getKeepInventory()) {
             Map<Integer, ItemStack> left = player.getInventory().addItem(item);
             left.values().forEach(rest -> player.getWorld().dropItemNaturally(player.getLocation(), rest));
-        } else {
+        } else if (!item.containsEnchantment(Enchantment.VANISHING_CURSE)) {
             player.getWorld().dropItemNaturally(player.getLocation(), item);
         }
     }

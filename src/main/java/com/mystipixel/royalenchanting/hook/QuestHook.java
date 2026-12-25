@@ -28,6 +28,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.logging.Level;
 import java.util.logging.Logger;
+import java.util.stream.Stream;
 
 /**
  * Lets "enchant an item" tasks count enchants from the table.
@@ -64,8 +65,8 @@ public final class QuestHook implements Listener {
         HandlerList.unregisterAll(this);
         libreforge = Libreforge.find(this::reportOnce);
         if (libreforge != null) {
-            holdBackPay("EcoSkills", "com.willfp.ecoskills.api.event.PlayerSkillXPGainEvent");
-            holdBackPay("EcoJobs", "com.willfp.ecojobs.api.event.PlayerJobExpGainEvent");
+            holdBackPay("EcoSkills", "com.willfp.ecoskills.api.event.PlayerSkillXPGainEvent", "setGainedXP");
+            holdBackPay("EcoJobs", "com.willfp.ecojobs.api.event.PlayerJobExpGainEvent", "setAmount");
         }
     }
 
@@ -120,7 +121,7 @@ public final class QuestHook implements Listener {
      * EcoSkills and EcoJobs count the same trigger. The table pays them itself (rewards in config.yml), so what
      * they would add for this trigger is refused. XP that a finished quest gives in the same moment is not.
      */
-    private void holdBackPay(String owner, String eventName) {
+    private void holdBackPay(String owner, String eventName, String setter) {
         Plugin target = Bukkit.getPluginManager().getPlugin(owner);
         if (target == null || !target.isEnabled()) {
             return;
@@ -128,9 +129,15 @@ public final class QuestHook implements Listener {
         try {
             Class<? extends Event> type = Class.forName(eventName, true, target.getClass().getClassLoader())
                     .asSubclass(Event.class);
+            Method amount = type.getMethod(setter, double.class);
             Bukkit.getPluginManager().registerEvent(type, this, EventPriority.LOWEST, (listener, event) -> {
                 if (counting && event instanceof Cancellable gain && fromCounter()) {
                     gain.setCancelled(true);
+                    try {
+                        amount.invoke(event, 0.0); // EcoSkills' action bar adds up cancelled gains too
+                    } catch (ReflectiveOperationException e) {
+                        reportOnce(owner, "The XP shown by " + owner + " may be too high.", e);
+                    }
                 }
             }, plugin, true);
         } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
@@ -141,12 +148,20 @@ public final class QuestHook implements Listener {
         }
     }
 
-    // SkillXPAccumulator and JobXPAccumulator are what the trigger feeds; a quest's reward doesn't pass them
+    // SkillXPAccumulator and JobXPAccumulator are what the trigger feeds. A quest's reward doesn't pass them, and
+    // a job that pays for finishing a quest is reached through a second trigger.
     private static boolean fromCounter() {
-        return StackWalker.getInstance().walk(frames -> frames.anyMatch(f -> isPayCounter(f.getClassName())));
+        List<StackWalker.StackFrame> frames = StackWalker.getInstance().walk(Stream::toList);
+        return frames.stream().anyMatch(f -> isPayCounter(f.getClassName()))
+                && frames.stream().filter(QuestHook::isDispatch).count() <= 1;
     }
 
-    static boolean isPayCounter(String className) {
+    private static boolean isDispatch(StackWalker.StackFrame frame) {
+        return frame.getMethodName().equals("dispatchOnEffects")
+                && frame.getClassName().equals("com.willfp.libreforge.triggers.Trigger");
+    }
+
+    private static boolean isPayCounter(String className) {
         return (className.startsWith("com.willfp.ecoskills.") || className.startsWith("com.willfp.ecojobs."))
                 && className.contains("Accumulator");
     }
