@@ -3,6 +3,7 @@ package com.mystipixel.royalenchanting.gui;
 import com.mystipixel.royalenchanting.RoyalEnchantingPlugin;
 import org.bukkit.Material;
 import org.bukkit.block.Block;
+import org.bukkit.enchantments.Enchantment;
 import org.bukkit.entity.Player;
 import org.bukkit.event.Event;
 import org.bukkit.event.EventHandler;
@@ -194,8 +195,24 @@ public final class MenuListener implements Listener {
         menus.forget(player.getUniqueId());
     }
 
-    // MONITOR, once keepInventory is final. Dropped directly rather than via the drop list, which later
-    // listeners (graves, keep-inventory perks) may clear. A death another plugin cancelled (duels, arenas)
+    // LOWEST, before anything decides what is kept: from here on the item is one the player carries, so
+    // keep-on-death enchants, graves and keepInventory treat it like the rest.
+    @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)
+    public void onDeathFirst(PlayerDeathEvent event) {
+        Player player = event.getEntity();
+        ItemStack item = menus.returnForDeath(player);
+        if (item == null) {
+            return;
+        }
+        // the drops were collected before this event; vanilla leaves Curse of Vanishing out of them
+        if (!event.getKeepInventory() && !item.containsEnchantment(Enchantment.VANISHING_CURSE)) {
+            event.getDrops().add(item.clone());
+        }
+        plugin.holderRefresh().now(player);
+    }
+
+    // For an item that found no free slot. MONITOR, once keepInventory is final. Dropped directly rather than
+    // via the drop list, which other listeners may have cleared. A death another plugin cancelled (duels, arenas)
     // leaves the player alive with the menu open, so the item stays in it.
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onDeath(PlayerDeathEvent event) {
@@ -207,7 +224,7 @@ public final class MenuListener implements Listener {
         if (event.getKeepInventory()) {
             Map<Integer, ItemStack> left = player.getInventory().addItem(item);
             left.values().forEach(rest -> player.getWorld().dropItemNaturally(player.getLocation(), rest));
-        } else {
+        } else if (!item.containsEnchantment(Enchantment.VANISHING_CURSE)) {
             player.getWorld().dropItemNaturally(player.getLocation(), item);
         }
     }

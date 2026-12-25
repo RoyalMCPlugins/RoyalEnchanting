@@ -6,10 +6,12 @@ import com.mystipixel.royalenchanting.api.RoyalEnchantEvent;
 import com.mystipixel.royalenchanting.api.RoyalEnchantRemoveEvent;
 import com.mystipixel.royalenchanting.config.Settings;
 import com.mystipixel.royalenchanting.config.TableEntry;
+import com.mystipixel.royalenchanting.hook.QuestHook;
 import com.mystipixel.royalenchanting.logic.ClickGuard;
 import com.mystipixel.royalenchanting.logic.LevelCheck;
 import com.mystipixel.royalenchanting.logic.Roman;
 import com.mystipixel.royalenchanting.logic.SortMode;
+import com.mystipixel.royalenchanting.logic.XpPoints;
 import com.mystipixel.royalenchanting.message.MessageManager;
 import com.mystipixel.royalenchanting.reward.RewardService;
 import com.mystipixel.royalenchanting.table.TableService;
@@ -22,6 +24,7 @@ import org.bukkit.entity.Player;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemFlag;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.PlayerInventory;
 import org.bukkit.inventory.meta.ItemMeta;
 
 import java.util.ArrayList;
@@ -49,6 +52,8 @@ public final class MenuService {
     // the enchant list: three rows of five, right of the item slot
     static final int[] GRID = {12, 13, 14, 15, 16, 21, 22, 23, 24, 25, 30, 31, 32, 33, 34};
     static final int[] LEVEL_ROWS = {21, 22, 23, 24, 25, 30, 31, 32, 33, 34};
+
+    private static final int OFF_HAND = 40;
 
     private final RoyalEnchantingPlugin plugin;
     private final Map<UUID, EnchantMenu> open = new ConcurrentHashMap<>();
@@ -118,6 +123,39 @@ public final class MenuService {
             return;
         }
         give(player, item);
+    }
+
+    /**
+     * Puts the item back into the inventory for a death, so it is kept, dropped or stored like everything else the
+     * player carries. The menu stays open: the death may still be cancelled.
+     *
+     * @return the item now in the inventory, or null when there was none or no slot was free
+     */
+    ItemStack returnForDeath(Player player) {
+        EnchantMenu menu = open.get(player.getUniqueId());
+        if (menu == null || !menu.hasInput()) {
+            return null;
+        }
+        PlayerInventory inventory = player.getInventory();
+        int slot = inventory.firstEmpty();
+        if (slot < 0 && inventory.getItemInOffHand().getType().isAir()) {
+            slot = OFF_HAND;
+        }
+        if (slot < 0) {
+            return null;
+        }
+        ItemStack item = menu.takeInput();
+        inventory.setItem(slot, item);
+        guard.disarm(player.getUniqueId());
+        menu.showList();
+        Bukkit.getScheduler().runTask(plugin, () -> {
+            // still open: the death was cancelled
+            if (player.isOnline() && open.get(player.getUniqueId()) == menu) {
+                render(player, menu);
+                player.updateInventory();
+            }
+        });
+        return item;
     }
 
     /** Ends the menu for a death; the caller drops the item (or keeps it, under keepInventory). */
@@ -389,6 +427,7 @@ public final class MenuService {
             return;
         }
 
+        long xpPoints = XpPoints.spent(player.getLevel(), player.getExp(), result.xpCost());
         player.giveExpLevels(-result.xpCost());
         TableService.takeLapis(player, result.lapisCost());
         menu.setInput(changed);
@@ -399,8 +438,13 @@ public final class MenuService {
                 "lapis_cost", lapisCost(result.lapisCost()));
         sound(player, settings.sounds().success());
         plugin.rewards().reward(player, settings, new RewardService.Enchanting(apply ? "apply" : "remove",
-                entry.id(), entry.name(), level, result.xpCost(), result.lapisCost()), pays);
+                entry.id(), entry.name(), level, result.xpCost(), xpPoints, result.lapisCost()), pays);
         render(player, menu);
+        // only what pays: taking an enchant off and putting it back must not finish a quest
+        if (pays && settings.countForQuests()) {
+            plugin.quests().count(player, new QuestHook.Enchanted(menu.table(), before, enchantment, level,
+                    result.xpCost()), settings.questPlugins());
+        }
     }
 
     // " and 3 Lapis Lazuli", or nothing when the level costs no lapis (the shipped config charges none)

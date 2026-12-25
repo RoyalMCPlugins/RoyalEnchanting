@@ -84,22 +84,24 @@ Only plain lapis counts; custom items built on lapis (enchanted lapis) are never
 The table offers as many levels as the cost lists have entries, never more than the enchant's own
 max-level.
 
-**Fortune, Looting and Luck of the Sea are never offered**, whatever the config says. The vanilla
+**Fortune, Looting and Luck of the Sea are not offered** unless you want them: name them in
+`unblock-enchants` (config.yml) and give each an entry in `enchants.yml`. The vanilla
 enchanting screen is also cancelled if anything else tries to open it (`block-vanilla-table`).
 
 ## Rewards
 
-The vanilla `EnchantItemEvent` never fires for this table, so the `enchant_item` triggers EcoSkills and
-EcoJobs normally react to don't either. The plugin pays instead when an apply raises an enchant above the
+The `enchant_item` triggers EcoSkills and EcoJobs normally react to don't pay for this table. The plugin pays
+instead when an apply raises an enchant above the
 highest level that item has already been paid for:
 
 | Reward | Default | Through |
 |---|---|---|
 | Enchanting skill XP | `3.5 * %levels% ^ 1.5` | EcoSkills API (XP multipliers apply) |
-| Enchanter job pay | `%levels% * %job_level% * 0.5` coins | Vault |
+| Enchanter job pay | `min(%xp_points% * 0.01, %levels% * 0.5) * %job_level%` coins | Vault |
 | Enchanter job XP | `%levels% * 0.5` | EcoJobs API |
 
-`%levels%` is the XP levels spent. Job rewards go only to players with the `enchanter` job active.
+`%levels%` is the XP levels spent, and `%xp_points%` the same levels in XP points (a level is worth more points the
+higher the player is). A config from before keeps its own formula. Job rewards go only to players with the `enchanter` job active.
 Removing an enchant pays nothing, and the item remembers the highest level it was paid for (in its
 persistent data, through removes), so removing Sharpness I and putting it back pays nothing again, while
 going on to Sharpness II does pay. The extra commands still run on every apply and remove.
@@ -166,7 +168,7 @@ generator, not the server copy.
 ### config.yml
 
 Bookshelf Power cap, the cost lists, the skill used for requirements, the rewards, extra blocked
-enchants, click protection (`click-protection.cooldown-ms`, default 400; `click-protection.confirm-remove-ms`,
+enchants, `unblock-enchants`, `quests`, click protection (`click-protection.cooldown-ms`, default 400; `click-protection.confirm-remove-ms`,
 default 5000, 0 to remove on the first click) and sounds. Every option is commented in the file.
 
 Settings that a new version adds are written into your file at startup. Your own lines stay as
@@ -228,6 +230,12 @@ All optional; the plugin soft-depends on each.
 - **EconGuard**, when installed, gets every enchanter job payment as incoming money (source `other`,
   action `enchanting_job`), like the Bazaar and Auction House report theirs. If the report fails, the
   pay still goes through.
+
+- **Quest plugins**: an "enchant an item" task counts an enchant at the table when that enchant earns rewards, so
+  taking one off and putting it back doesn't count twice. EcoQuests, EcoBattlepass and other plugins built on
+  libreforge need no setup (their `enchant_item` trigger). Quests, BeautyQuests and BetonQuest are listed in
+  `quests.plugins`, where you can add others that use the vanilla enchant event. `quests.count-enchants: false`
+  turns it off. Plugins that aren't listed never see an `EnchantItemEvent` from the table.
 
 The startup log lists which integrations were found.
 
