@@ -1,3 +1,11 @@
+## 2026.52.2 - 2026-12-27
+
+### Before you update
+- Nothing to do. This version works the same as 2026.52.1.
+
+### Fixes
+- Removed a comment from the default `enchants.yml` that doesn't apply to your server. Your own file is not touched.
+
 ## 2026.52.1 - 2026-12-25
 
 ### Before you update
