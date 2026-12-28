@@ -224,8 +224,8 @@ public final class TableService {
         return result;
     }
 
-    // A new item, so a dressed book's name and lore don't stay on it; only the record of paid rewards
-    // moves over, or a grindstone would turn one book into endless first-time rewards.
+    // A new item. Only the record of paid rewards moves over, or a grindstone would turn one book into endless
+    // first-time rewards.
     private static ItemStack enchantedBook(ItemStack book, Enchantment enchantment, int level) {
         ItemStack result = new ItemStack(Material.ENCHANTED_BOOK);
         if (!(result.getItemMeta() instanceof EnchantmentStorageMeta meta)) {
@@ -303,11 +303,7 @@ public final class TableService {
         return RewardService.parseInt(hooks.placeholders(player, settings.skillPlaceholder())).orElse(0);
     }
 
-
-    private static final org.bukkit.NamespacedKey ROYALITEMS_ID = new org.bukkit.NamespacedKey("royalitems", "item_id");
-
-    // Not by name or lore: RoyalItems dresses plain lapis and tags it royalitems:item_id = lapis_lazuli,
-    // while EcoItems' enchanted lapis must not be spent as lapis.
+    // EcoItems' enchanted lapis must not be spent as lapis.
     private static boolean isLapis(ItemStack item) {
         if (item == null || item.getType() != Material.LAPIS_LAZULI) {
             return false;
@@ -316,14 +312,12 @@ public final class TableService {
             return true;
         }
         // the read-only view: this runs for every inventory slot on every menu render
-        var pdc = item.getPersistentDataContainer();
-        for (org.bukkit.NamespacedKey key : pdc.getKeys()) {
+        for (org.bukkit.NamespacedKey key : item.getPersistentDataContainer().getKeys()) {
             if (key.getNamespace().equals("ecoitems")) {
                 return false;
             }
         }
-        String royalId = pdc.get(ROYALITEMS_ID, org.bukkit.persistence.PersistentDataType.STRING);
-        return royalId == null || royalId.equals("lapis_lazuli");
+        return true;
     }
 
     public static int lapis(Player player) {
