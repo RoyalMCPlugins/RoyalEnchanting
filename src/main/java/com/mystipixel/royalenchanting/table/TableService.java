@@ -25,6 +25,7 @@ import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.PlayerInventory;
 import org.bukkit.inventory.meta.EnchantmentStorageMeta;
 import org.bukkit.inventory.meta.ItemMeta;
+import org.bukkit.inventory.meta.Repairable;
 import org.bukkit.persistence.PersistentDataContainer;
 import org.bukkit.persistence.PersistentDataType;
 
@@ -303,21 +304,27 @@ public final class TableService {
         return RewardService.parseInt(hooks.placeholders(player, settings.skillPlaceholder())).orElse(0);
     }
 
-    // EcoItems' enchanted lapis must not be spent as lapis.
+    /**
+     * Vanilla lapis, renamed or not. Anything else on it (lore, a model, another plugin's data) makes it that
+     * plugin's own item, which must not be spent as lapis.
+     */
     private static boolean isLapis(ItemStack item) {
         if (item == null || item.getType() != Material.LAPIS_LAZULI) {
             return false;
         }
-        if (!item.hasItemMeta()) {
-            return true;
+        return !item.hasItemMeta() || RoyalItemsCheck.isUntouched(withoutAnvilName(item));
+    }
+
+    // the item as it was before a player renamed it: an anvil leaves a name and a repair cost
+    private static ItemStack withoutAnvilName(ItemStack item) {
+        ItemMeta meta = item.getItemMeta();
+        meta.customName(null);
+        if (meta instanceof Repairable repairable) {
+            repairable.setRepairCost(0);
         }
-        // the read-only view: this runs for every inventory slot on every menu render
-        for (org.bukkit.NamespacedKey key : item.getPersistentDataContainer().getKeys()) {
-            if (key.getNamespace().equals("ecoitems")) {
-                return false;
-            }
-        }
-        return true;
+        ItemStack bare = item.clone();
+        bare.setItemMeta(meta);
+        return bare;
     }
 
     public static int lapis(Player player) {
