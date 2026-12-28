@@ -1,3 +1,12 @@
+## 2026.52.3 - 2026-12-27
+
+### Before you update
+- **If you use RoyalItems, update it to 2026.52.4 at the same time.** An older one that writes its name and lore on items makes books something the table doesn't take. No settings change.
+
+### Changes
+- With `books.enabled: true` the table takes plain books. RoyalItems 2026.52.4 only shows its lines and doesn't write on items any more, so nothing looks different to players.
+- Books that an older RoyalItems wrote on are not taken any more. The [RoyalItems upgrade notes](https://github.com/RoyalMCPlugins/RoyalItems/blob/main/UPGRADING.md) say how to clean them before you update.
+
 ## 2026.52.2 - 2026-12-27
 
 ### Before you update
